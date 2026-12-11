@@ -28,7 +28,7 @@ const PERMISSIONS = [
   { key: "dns", type: "read" },
   { key: "analytics", type: "read" },
   { key: "firewall_services", type: "edit" },
-  // Not in Cloudflare's documented short-key table (verified by opening the link):
+  // Not in Cloudflare's documented short-key table; confirmed pre-selected on the dashboard form (2026-12-11):
   { key: "zone_waf", type: "edit" }, // Firewall page (rulesets API)
   { key: "workers_observability", type: "read" }, // Logs page
   { key: "workers_tail", type: "read" },
