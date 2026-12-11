@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security issues, do not open an issue: see SECURITY.md.
+        Never paste an API token, a session cookie or account IDs you don't want public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Projects
+        2. Click …
+        3. See the error
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen
+      placeholder: e.g. Logs, Storage, Project settings
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message or screenshot
+      description: The message shown in Stratus, or errors from the browser console.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit your copy runs (`git rev-parse --short HEAD`), or the date you deployed it.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: e.g. Chrome 140 on macOS
