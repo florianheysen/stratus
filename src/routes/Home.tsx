@@ -3,7 +3,7 @@ import { Skeleton } from "skullet/react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Banner, Button, DropdownMenu, LayerCard, Select, useKumoToastManager } from "@cloudflare/kumo";
 import { FormDialog, OptionCards } from "../components/dialogs";
-import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, DotsThreeIcon, GlobeIcon, InfoIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, DotsThreeIcon, InfoIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 import { compact } from "../lib/cf";
 import { useAnalytics, useDeployments, useDomains, useProjects } from "../lib/data";
 import { SAMPLE_ANALYTICS, SAMPLE_DEPLOYMENTS, SAMPLE_DOMAINS, SAMPLE_PROJECTS } from "../lib/samples";
@@ -81,7 +81,7 @@ export function Home() {
             {(domains) => (
               <ul className="divide-y divide-kumo-hairline">
                 {domains.slice(0, 5).map((d) => (
-                  <Row key={d.id} to={`${t}/${d.project}`} icon={<GlobeIcon size={16} className="text-kumo-subtle" />} label={d.name} />
+                  <Row key={d.id} to={`${t}/${d.project}`} icon={<ProjectIcon name={d.project} size={18} fallback="globe" />} label={d.name} />
                 ))}
                 {domains.length === 0 && <li className="py-3 text-[13px] text-kumo-subtle">No custom domains yet.</li>}
               </ul>

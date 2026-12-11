@@ -7,7 +7,7 @@ import { ArrowClockwiseIcon, ArrowSquareOutIcon, DotsThreeIcon, GlobeIcon, ListD
 import { cf } from "../lib/cf";
 import { attachDomain, useAccountId, useDomains, useProjects, useZones, type Domain } from "../lib/data";
 import { SAMPLE_DOMAINS } from "../lib/samples";
-import { ErrorState, Page, PageTitle, Toolbar } from "../components/ui";
+import { ErrorState, Page, PageTitle, ProjectIcon, Toolbar } from "../components/ui";
 import { useActions } from "../components/actions";
 import { ConsequenceList, CopyField, FormDialog, Modal, useConfirm } from "../components/dialogs";
 
@@ -73,7 +73,7 @@ export function DomainsPage() {
                       <li key={d.id} className={`grid grid-cols-[minmax(0,1fr)_36px] items-center gap-x-3 gap-y-1.5 py-3.5 pr-2 pl-4 text-[13px] md:gap-y-0 md:py-3 md:pr-4 ${cols}`}>
                         <div className="min-w-0">
                           <a href={`https://${d.name}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 font-medium text-kumo-strong hover:underline">
-                            <GlobeIcon className="shrink-0 text-kumo-subtle" /> <span className="truncate">{d.name}</span>
+                            <ProjectIcon name={d.project} size={16} fallback="globe" /> <span className="truncate">{d.name}</span>
                             <LockSimpleIcon size={12} className="text-kumo-success" aria-label="SSL managed by Cloudflare" />
                           </a>
                         </div>

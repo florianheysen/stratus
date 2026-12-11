@@ -50,10 +50,11 @@ export function FrameworkIcon({ framework, size = 32 }: { framework: Framework; 
 
 /**
  * Project icon: the site's favicon, like a browser tab, fetched and cached by the Worker.
- * Until it loads, and for Workers without a site or an icon, a globe stands in (the browsers' default).
+ * Until it loads, and for Workers without a site or an icon, a stand-in shows: the Worker mark for projects,
+ * or a globe (the browsers' default) where the icon stands for a domain (`fallback="globe"`).
  * `plain` draws the letter tile instead, for things that aren't deployed projects (templates).
  */
-export function ProjectIcon({ name, size = 32, plain = false }: { name: string; size?: number; plain?: boolean }) {
+export function ProjectIcon({ name, size = 32, plain = false, fallback = "worker" }: { name: string; size?: number; plain?: boolean; fallback?: "worker" | "globe" }) {
   const acc = useParams().team ?? "";
   // Skeleton sample rows ("sample-project-…") aren't real Workers: no request for them.
   const src = !plain && /^[a-f0-9]{32}$/.test(acc) && name && !name.startsWith("sample-project") ? `/api/favicon?${new URLSearchParams({ acc, name, v: "2" })}` : undefined;
@@ -61,7 +62,7 @@ export function ProjectIcon({ name, size = 32, plain = false }: { name: string; 
   if (plain) return <LetterTile name={name} size={size} />;
   return (
     <span title={name} className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-      {state !== "ready" && <GlobeIcon size={size} weight="regular" className="text-kumo-subtle" aria-hidden />}
+      {state !== "ready" && (fallback === "globe" ? <GlobeIcon size={size} weight="regular" className="text-kumo-subtle" aria-hidden /> : <WorkerMark size={size} />)}
       {src && state !== "none" && (
         <img
           key={src}
@@ -76,6 +77,15 @@ export function ProjectIcon({ name, size = 32, plain = false }: { name: string; 
         />
       )}
     </span>
+  );
+}
+/** Default project icon: a Worker, drawn as two orange chevrons. */
+function WorkerMark({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      <path fill="#f38020" d="M8.2 3.5h3.3L6.4 12l5.1 8.5H8.2L3.1 12z" />
+      <path fill="#fbad41" d="M15.8 3.5h-3.3l5.1 8.5-5.1 8.5h3.3l5.1-8.5z" />
+    </svg>
   );
 }
 /** Icons already loaded in this tab: draw them at once, without the globe flashing first. */
