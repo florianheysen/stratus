@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, DropdownMenu, Empty, LayerCard, Select, Tooltip, useKumoToastManager } from "@cloudflare/kumo";
 import { useQueryClient } from "@tanstack/react-query";
+import { Skeleton } from "skullet/react";
 import { useActions } from "../components/actions";
 import { ConsequenceList, useConfirm } from "../components/dialogs";
 import {
@@ -21,7 +22,8 @@ import {
 import { cf } from "../lib/cf";
 import { useAnalytics, useDomains, useProjects, useSubdomain, useTeam, type Project } from "../lib/data";
 import { CopyField } from "../components/dialogs";
-import { ErrorState, KeyValue, LoadingRows, Page, PageTitle, Panel, ProjectIcon, StatusDot, Toolbar, WithRail, fmt } from "../components/ui";
+import { SAMPLE_PROJECTS } from "../lib/samples";
+import { ErrorState, KeyValue, Page, PageTitle, Panel, ProjectIcon, StatusDot, Toolbar, WithRail, fmt } from "../components/ui";
 
 export function AddNewMenu({ compact }: { compact?: boolean }) {
   const navigate = useNavigate();
@@ -49,16 +51,20 @@ const FREE_DAILY = 100_000;
 
 export function ProjectsPage() {
   const { team: teamId } = useParams();
-  const { team } = useTeam();
+  const teamQ = useTeam();
+  const team = teamQ.team;
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("modified");
   const projectsQ = useProjects();
   const domains = useDomains().data ?? [];
   const sub = useSubdomain().data;
   const usage = useAnalytics(1);
+  const usageLoading = !usage.data && !usage.error;
+  const projectCount = projectsQ.data?.length;
 
   const rows = useMemo(() => {
-    const list = (projectsQ.data ?? []).filter((p) => p.name.includes(q.toLowerCase()));
+    if (!projectsQ.data) return undefined;
+    const list = projectsQ.data.filter((p) => p.name.includes(q.toLowerCase()));
     return sort === "name" ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : sort === "requests" ? [...list].sort((a, b) => (b.requests24h ?? 0) - (a.requests24h ?? 0)) : list;
   }, [projectsQ.data, q, sort]);
 
@@ -86,13 +92,17 @@ export function ProjectsPage() {
                     <li key={u.label} className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
                       <Ring pct={u.value / u.max} />
                       <span className="flex-1 text-kumo-default">{u.label}</span>
-                      <span className="text-xs text-kumo-subtle tabular-nums">{usage.isLoading ? "…" : fmt(u.value)}</span>
+                      <Skeleton loading={usageLoading}>
+                        <span className="text-xs text-kumo-subtle tabular-nums">{fmt(u.value)}</span>
+                      </Skeleton>
                     </li>
                   ))}
                   <li className="flex items-center gap-3 px-4 py-2.5 text-[13px]">
-                    <Ring pct={Math.min(1, (projectsQ.data?.length ?? 0) / 100)} />
+                    <Ring pct={Math.min(1, (projectCount ?? 0) / 100)} />
                     <span className="flex-1 text-kumo-default">Workers</span>
-                    <span className="text-xs text-kumo-subtle tabular-nums">{projectsQ.data?.length ?? "…"}</span>
+                    <Skeleton loading={projectCount == null && !projectsQ.error}>
+                      <span className="text-xs text-kumo-subtle tabular-nums">{projectCount ?? "—"}</span>
+                    </Skeleton>
                   </li>
                 </ul>
                 <Link to={`/${teamId}/usage`} className="block border-t border-kumo-hairline px-4 py-2.5 text-[13px] text-kumo-link hover:bg-kumo-tint">View usage details</Link>
@@ -102,8 +112,8 @@ export function ProjectsPage() {
               <KeyValue
                 rows={[
                   ["Account ID", <CopyField value={teamId ?? ""} className="min-w-0" />],
-                  ["workers.dev", <span className="font-mono text-xs">{sub ? `${sub}.workers.dev` : "Not set up"}</span>],
-                  ["Name", team?.name ?? "…"],
+                  ["workers.dev", <Skeleton loading={sub === undefined}><span className="font-mono text-xs">{sub ? `${sub}.workers.dev` : "Not set up"}</span></Skeleton>],
+                  ["Name", <Skeleton loading={teamQ.isPending}>{team?.name ?? "—"}</Skeleton>],
                 ]}
               />
             </Panel>
@@ -121,25 +131,29 @@ export function ProjectsPage() {
           </button>
         </Toolbar>
 
-        {projectsQ.isLoading ? (
-          <LoadingRows rows={4} />
-        ) : projectsQ.error ? (
+        {projectsQ.error ? (
           <ErrorState error={projectsQ.error} onRetry={() => projectsQ.refetch()} />
-        ) : rows.length === 0 ? (
-          <LayerCard>
-            <LayerCard.Primary>
-              <Empty
-                icon={<CubeIcon size={40} className="text-kumo-inactive" />}
-                title={q ? "No projects found" : "No Workers yet"}
-                description={q ? `Nothing matches “${q}”.` : "Create your first project to deploy it on Cloudflare's network."}
-                contents={q ? <Button onClick={() => setQ("")}>Clear search</Button> : <Link to="/new"><Button variant="primary" icon={PlusIcon}>Create project</Button></Link>}
-              />
-            </LayerCard.Primary>
-          </LayerCard>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {rows.map((p) => <ProjectRow key={p.id} p={p} team={teamId!} extraDomains={domains.filter((d) => d.project === p.name).map((d) => d.name)} />)}
-          </ul>
+          <Skeleton id="projects:list" data={rows} sample={SAMPLE_PROJECTS}>
+            {(rows) =>
+              rows.length === 0 ? (
+                <LayerCard>
+                  <LayerCard.Primary>
+                    <Empty
+                      icon={<CubeIcon size={40} className="text-kumo-inactive" />}
+                      title={q ? "No projects found" : "No Workers yet"}
+                      description={q ? `Nothing matches “${q}”.` : "Create your first project to deploy it on Cloudflare's network."}
+                      contents={q ? <Button onClick={() => setQ("")}>Clear search</Button> : <Link to="/new"><Button variant="primary" icon={PlusIcon}>Create project</Button></Link>}
+                    />
+                  </LayerCard.Primary>
+                </LayerCard>
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {rows.map((p) => <ProjectRow key={p.id} p={p} team={teamId!} extraDomains={domains.filter((d) => d.project === p.name).map((d) => d.name)} />)}
+                </ul>
+              )
+            }
+          </Skeleton>
         )}
       </WithRail>
     </Page>

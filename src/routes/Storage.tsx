@@ -1,11 +1,13 @@
 import { useState, type ComponentType } from "react";
 import { useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Checkbox, DropdownMenu, Input, LayerCard, Loader, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Badge, Button, Checkbox, DropdownMenu, Input, LayerCard, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import { ArrowClockwiseIcon, CaretRightIcon, DatabaseIcon, DotsThreeIcon, HardDrivesIcon, KeyIcon, LinkSimpleIcon, PlayIcon, PlusIcon, TerminalWindowIcon, TrashIcon } from "@phosphor-icons/react";
 import { bytes, cf } from "../lib/cf";
 import { bindingFor, deleteStore, mergeBindings, patchSettings, storeOfBinding, useAccountId, useProjects, useStores, type Binding, type ScriptSettings, type Store } from "../lib/data";
-import { ErrorState, IconTile, LoadingRows, Page, PageTitle } from "../components/ui";
+import { SAMPLE_PROJECTS, SAMPLE_STORES } from "../lib/samples";
+import { BusyLabel, ErrorState, IconTile, Page, PageTitle } from "../components/ui";
 import { useActions, type StoreType } from "../components/actions";
 import { ConsequenceList, FormDialog, Modal, useConfirm } from "../components/dialogs";
 
@@ -44,14 +46,17 @@ export function StoragePage() {
   const acc = useAccountId();
   const qc = useQueryClient();
   const storesQ = useStores();
+  const projectsQ = useProjects();
   const bindingsQ = useAllBindings();
+  const bindingsLoading = projectsQ.isLoading || bindingsQ.isLoading;
   const [connect, setConnect] = useState<Store | null>(null);
   const [consoleFor, setConsoleFor] = useState<Store | null>(null);
   const actions = useActions();
   const confirm = useConfirm();
   const usedBy = (s: Store) =>
     Object.entries(bindingsQ.data ?? {}).flatMap(([proj, bs]) => bs.filter((b) => storeOfBinding(b, [s])).map((b) => ({ project: proj, binding: b.name })));
-  const stores = (storesQ.data ?? []).filter((s) => !project || usedBy(s).some((u) => u.project === project));
+  // Scoped to a project, the list depends on bindings too: keep the skeleton until both are in.
+  const stores = project && bindingsLoading ? undefined : storesQ.data?.filter((s) => !project || usedBy(s).some((u) => u.project === project));
   const create = (type?: StoreType) => actions.open("createStore", { type });
 
   return (
@@ -67,72 +72,81 @@ export function StoragePage() {
           </>
         }
       />
-      {storesQ.isLoading ? (
-        <LoadingRows rows={3} />
-      ) : storesQ.error ? (
+      {storesQ.error ? (
         <ErrorState error={storesQ.error} onRetry={() => storesQ.refetch()} />
       ) : (
-        <LayerCard className="overflow-hidden">
-          <LayerCard.Secondary className="hidden md:grid grid-cols-[minmax(0,1.4fr)_100px_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-3 text-xs font-medium text-kumo-subtle">
-            <span>Name</span><span>Type</span><span>Details</span><span>Bound to</span><span />
-          </LayerCard.Secondary>
-          <LayerCard.Primary className="p-0">
-            {stores.length === 0 && (
-              <div className="px-6 py-12 text-center text-[13px] text-kumo-subtle">{project ? `Nothing is bound to ${project} yet.` : "No databases or stores yet. Create one below."}</div>
-            )}
-            {stores.map((s) => {
-              const used = usedBy(s);
-              const Icon = meta[s.type].icon;
-              const detail = [s.size != null ? bytes(s.size) : null, s.detail, s.region].filter(Boolean).join(" · ") || "—";
-              return (
-                <div key={`${s.type}:${s.id}`} className="grid grid-cols-[minmax(0,1fr)_36px] items-center gap-x-3 gap-y-2 border-b border-kumo-hairline py-3.5 pr-2 pl-4 text-[13px] last:border-b-0 hover:bg-kumo-tint md:grid-cols-[minmax(0,1.4fr)_100px_minmax(0,1fr)_minmax(0,1fr)_36px] md:gap-y-0 md:py-3 md:pr-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <IconTile icon={Icon} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2"><span className="truncate text-[14px] font-medium text-kumo-strong md:text-[13px]">{s.name}</span><span className="md:hidden"><Badge variant="outline">{s.type}</Badge></span></div>
-                      <div className="text-xs text-kumo-subtle"><span>{meta[s.type].desc}</span><span className="md:hidden"> · {detail}</span></div>
+        <Skeleton id={project ? "storage:list:project" : "storage:list"} data={stores} sample={SAMPLE_STORES}>
+          {(stores) => (
+            <LayerCard className="overflow-hidden">
+              <LayerCard.Secondary className="hidden md:grid grid-cols-[minmax(0,1.4fr)_100px_minmax(0,1fr)_minmax(0,1fr)_36px] items-center gap-3 text-xs font-medium text-kumo-subtle">
+                <span>Name</span><span>Type</span><span>Details</span><span>Bound to</span><span />
+              </LayerCard.Secondary>
+              <LayerCard.Primary className="p-0">
+                {stores.length === 0 && (
+                  <div className="px-6 py-12 text-center text-[13px] text-kumo-subtle">{project ? `Nothing is bound to ${project} yet.` : "No databases or stores yet. Create one below."}</div>
+                )}
+                {stores.map((s) => {
+                  const used = usedBy(s);
+                  const Icon = meta[s.type].icon;
+                  const detail = [s.size != null ? bytes(s.size) : null, s.detail, s.region].filter(Boolean).join(" · ") || "—";
+                  return (
+                    <div key={`${s.type}:${s.id}`} className="grid grid-cols-[minmax(0,1fr)_36px] items-center gap-x-3 gap-y-2 border-b border-kumo-hairline py-3.5 pr-2 pl-4 text-[13px] last:border-b-0 hover:bg-kumo-tint md:grid-cols-[minmax(0,1.4fr)_100px_minmax(0,1fr)_minmax(0,1fr)_36px] md:gap-y-0 md:py-3 md:pr-4">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <IconTile icon={Icon} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2"><span className="truncate text-[14px] font-medium text-kumo-strong md:text-[13px]">{s.name}</span><span className="md:hidden"><Badge variant="outline">{s.type}</Badge></span></div>
+                          <div className="text-xs text-kumo-subtle"><span>{meta[s.type].desc}</span><span className="md:hidden"> · {detail}</span></div>
+                        </div>
+                      </div>
+                      <span className="hidden md:block"><Badge variant="outline">{s.type}</Badge></span>
+                      <div className="hidden truncate text-kumo-default tabular-nums md:block">{detail}</div>
+                      <Skeleton loading={bindingsLoading} className="col-start-1 row-start-2 min-w-0 pl-12 md:col-auto md:row-auto md:pl-0">
+                        <div className="flex flex-wrap gap-1">
+                          {bindingsLoading ? (
+                            <BoundChip>{SAMPLE_PROJECTS[0].name}</BoundChip>
+                          ) : used.length === 0 ? (
+                            <span className="py-0.5 text-xs text-kumo-inactive">Not bound</span>
+                          ) : (
+                            used.map((u) => <BoundChip key={u.project + u.binding} title={`env.${u.binding}`}>{u.project}</BoundChip>)
+                          )}
+                        </div>
+                      </Skeleton>
+                      <DropdownMenu>
+                        <DropdownMenu.Trigger render={<Button size="sm" variant="ghost" shape="square" icon={DotsThreeIcon} aria-label={`${s.name} actions`} className="col-start-2 row-span-2 row-start-1 md:col-auto md:row-auto" />} />
+                        <DropdownMenu.Content>
+                          <DropdownMenu.Item icon={LinkSimpleIcon} onClick={() => setConnect(s)}>Bind to projects</DropdownMenu.Item>
+                          <DropdownMenu.Item icon={TerminalWindowIcon} onClick={() => setConsoleFor(s)}>{s.type === "D1" ? "Open console" : "Browse"}</DropdownMenu.Item>
+                          <DropdownMenu.Separator />
+                          <DropdownMenu.Item
+                            variant="danger"
+                            icon={TrashIcon}
+                            onClick={() =>
+                              confirm({
+                                title: `Delete ${s.name}?`,
+                                description: `This ${meta[s.type].desc.toLowerCase()} and all of its data are deleted for good.`,
+                                danger: true,
+                                confirmLabel: `Delete ${s.type}`,
+                                typeToConfirm: s.name,
+                                body: <ConsequenceList items={["Every row, object or key it holds", ...(used.length ? [<>Workers using it ({used.map((u) => u.project).join(", ")}) will fail until you remove the binding</>] : []), ...(s.type === "R2" ? ["The bucket must be empty, or Cloudflare refuses"] : [])]} />,
+                                onConfirm: async () => {
+                                  await deleteStore(acc, s);
+                                  await qc.invalidateQueries({ queryKey: [acc, "stores"] });
+                                },
+                                success: { title: `${s.name} deleted` },
+                              })
+                            }
+                          >
+                            Delete
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu>
                     </div>
-                  </div>
-                  <span className="hidden md:block"><Badge variant="outline">{s.type}</Badge></span>
-                  <div className="hidden truncate text-kumo-default tabular-nums md:block">{detail}</div>
-                  <div className="col-start-1 row-start-2 flex flex-wrap gap-1 pl-12 md:col-auto md:row-auto md:pl-0">
-                    {bindingsQ.isLoading ? <span className="text-xs text-kumo-inactive">…</span> : used.length === 0 ? <span className="text-xs text-kumo-inactive">Not bound</span> : null}
-                    {used.map((u) => <span key={u.project + u.binding} title={`env.${u.binding}`} className="rounded-md px-1.5 py-0.5 text-xs text-kumo-subtle ring-1 ring-kumo-hairline">{u.project}</span>)}
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenu.Trigger render={<Button size="sm" variant="ghost" shape="square" icon={DotsThreeIcon} aria-label={`${s.name} actions`} className="col-start-2 row-span-2 row-start-1 md:col-auto md:row-auto" />} />
-                    <DropdownMenu.Content>
-                      <DropdownMenu.Item icon={LinkSimpleIcon} onClick={() => setConnect(s)}>Bind to projects</DropdownMenu.Item>
-                      <DropdownMenu.Item icon={TerminalWindowIcon} onClick={() => setConsoleFor(s)}>{s.type === "D1" ? "Open console" : "Browse"}</DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item
-                        variant="danger"
-                        icon={TrashIcon}
-                        onClick={() =>
-                          confirm({
-                            title: `Delete ${s.name}?`,
-                            description: `This ${meta[s.type].desc.toLowerCase()} and all of its data are deleted for good.`,
-                            danger: true,
-                            confirmLabel: `Delete ${s.type}`,
-                            typeToConfirm: s.name,
-                            body: <ConsequenceList items={["Every row, object or key it holds", ...(used.length ? [<>Workers using it ({used.map((u) => u.project).join(", ")}) will fail until you remove the binding</>] : []), ...(s.type === "R2" ? ["The bucket must be empty, or Cloudflare refuses"] : [])]} />,
-                            onConfirm: async () => {
-                              await deleteStore(acc, s);
-                              await qc.invalidateQueries({ queryKey: [acc, "stores"] });
-                            },
-                            success: { title: `${s.name} deleted` },
-                          })
-                        }
-                      >
-                        Delete
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu>
-                </div>
-              );
-            })}
-          </LayerCard.Primary>
-        </LayerCard>
+                  );
+                })}
+              </LayerCard.Primary>
+            </LayerCard>
+          )}
+        </Skeleton>
       )}
 
       <h2 className="mt-8 mb-3 lg:mt-10 text-base font-medium text-kumo-strong">Create a new store</h2>
@@ -156,13 +170,17 @@ export function StoragePage() {
   );
 }
 
+function BoundChip({ title, children }: { title?: string; children: string }) {
+  return <span title={title} className="rounded-md px-1.5 py-0.5 text-xs text-kumo-subtle ring-1 ring-kumo-hairline">{children}</span>;
+}
+
 const defaultBinding = (s: Store) => s.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || s.type;
 
 function ConnectDialog({ store, current, onClose }: { store: Store; current: { project: string; binding: string }[]; onClose: () => void }) {
   const acc = useAccountId();
   const qc = useQueryClient();
   const toast = useKumoToastManager();
-  const projects = useProjects().data ?? [];
+  const projectsQ = useProjects();
   const [open, setOpen] = useState(true);
   const before = current.map((c) => c.project);
   const [picked, setPicked] = useState<string[]>(before);
@@ -194,20 +212,24 @@ function ConnectDialog({ store, current, onClose }: { store: Store; current: { p
         <Input label="Binding name" value={binding} onChange={(e) => setBinding(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"))} className="font-mono" />
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-medium text-kumo-default">Projects</legend>
-          <div className="max-h-72 divide-y divide-kumo-hairline overflow-y-auto rounded-lg ring-1 ring-kumo-hairline">
-            {projects.map((p) => {
-              const on = picked.includes(p.name);
-              return (
-                <label key={p.name} className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-3 text-[13px] transition-colors hover:bg-kumo-tint", on && "bg-kumo-tint/60")}>
-                  <Checkbox checked={on} onCheckedChange={(v) => setPicked((l) => (v ? [...l, p.name] : l.filter((x) => x !== p.name)))} aria-label={p.name} />
-                  <span className="flex-1 text-kumo-default">{p.name}</span>
-                  {before.includes(p.name) && !on && <span className="text-xs text-kumo-danger">Will unbind</span>}
-                  {!before.includes(p.name) && on && <span className="text-xs text-kumo-success">New</span>}
-                </label>
-              );
-            })}
-            {projects.length === 0 && <div className="px-3 py-4 text-[13px] text-kumo-subtle">No Workers in this account yet.</div>}
-          </div>
+          <Skeleton id="storage:bind-projects" data={projectsQ.data} sample={SAMPLE_PROJECTS} error={projectsQ.error && <p className="text-[13px] text-kumo-danger">{(projectsQ.error as Error).message}</p>}>
+            {(projects) => (
+              <div className="max-h-72 divide-y divide-kumo-hairline overflow-y-auto rounded-lg ring-1 ring-kumo-hairline">
+                {projects.map((p) => {
+                  const on = picked.includes(p.name);
+                  return (
+                    <label key={p.name} className={cn("flex min-h-11 cursor-pointer items-center gap-3 px-3 text-[13px] transition-colors hover:bg-kumo-tint", on && "bg-kumo-tint/60")}>
+                      <Checkbox checked={on} onCheckedChange={(v) => setPicked((l) => (v ? [...l, p.name] : l.filter((x) => x !== p.name)))} aria-label={p.name} />
+                      <span className="flex-1 text-kumo-default">{p.name}</span>
+                      {before.includes(p.name) && !on && <span className="text-xs text-kumo-danger">Will unbind</span>}
+                      {!before.includes(p.name) && on && <span className="text-xs text-kumo-success">New</span>}
+                    </label>
+                  );
+                })}
+                {projects.length === 0 && <div className="px-3 py-4 text-[13px] text-kumo-subtle">No Workers in this account yet.</div>}
+              </div>
+            )}
+          </Skeleton>
         </fieldset>
       </div>
     </FormDialog>
@@ -215,6 +237,7 @@ function ConnectDialog({ store, current, onClose }: { store: Store; current: { p
 }
 
 type Result = { cols: string[]; rows: string[][]; info: string };
+const SAMPLE_RESULT: Result = { cols: ["name", "type"], rows: [["sample_table", "table"], ["sample_table", "table"], ["sample_view", "view"]], info: "3 rows · 3 read · 0 changed · 0.20 ms · 120 ms round trip" };
 
 function ConsoleDialog({ store, onClose }: { store: Store; onClose: () => void }) {
   const acc = useAccountId();
@@ -273,30 +296,34 @@ function ConsoleDialog({ store, onClose }: { store: Store; onClose: () => void }
             spellCheck={false}
             className="min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 font-mono text-xs leading-5 text-kumo-strong outline-none"
           />
-          <Button type="submit" size="sm" variant="primary" icon={state === "running" ? undefined : PlayIcon} disabled={state === "running" || (store.type === "D1" && !query.trim())} className="shrink-0">
-            {state === "running" ? <Loader size="sm" /> : store.type === "D1" ? "Run" : "List"}
+          <Button type="submit" size="sm" variant="primary" disabled={state === "running" || (store.type === "D1" && !query.trim())} className="shrink-0">
+            <BusyLabel busy={state === "running"}><PlayIcon />{store.type === "D1" ? "Run" : "List"}</BusyLabel>
           </Button>
         </div>
         <p className="-mt-1 hidden text-xs text-kumo-subtle sm:block">{store.type === "D1" ? "Ctrl + Enter to run" : "Enter to list"}</p>
       </form>
       <div className="mt-3 min-h-40">
         {state === "idle" && <div className="flex h-40 items-center justify-center rounded-lg text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline ring-dashed">Results show up here</div>}
-        {state === "running" && <div className="flex h-40 items-center justify-center rounded-lg ring-1 ring-kumo-hairline"><Loader /></div>}
         {state === "error" && <div className="rounded-lg bg-kumo-danger/5 p-3 font-mono text-xs break-words text-kumo-danger ring-1 ring-kumo-danger/25">{error}</div>}
-        {state === "done" && result && (
-          <>
-            {result.rows.length === 0 ? (
-              <div className="flex h-24 items-center justify-center rounded-lg text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline">No results</div>
-            ) : (
-              <div className="max-h-[420px] overflow-auto rounded-lg ring-1 ring-kumo-hairline">
-                <table className="w-full text-left font-mono text-xs">
-                  <thead className="sticky top-0 bg-kumo-elevated text-kumo-subtle"><tr>{result.cols.map((c) => <th key={c} className="border-b border-kumo-hairline px-3 py-2 font-medium">{c}</th>)}</tr></thead>
-                  <tbody>{result.rows.map((r, i) => <tr key={i} className="border-b border-kumo-hairline last:border-0 hover:bg-kumo-tint">{r.map((v, j) => <td key={j} className="max-w-[320px] truncate px-3 py-2 whitespace-nowrap text-kumo-default">{v}</td>)}</tr>)}</tbody>
-                </table>
-              </div>
+        {(state === "running" || state === "done") && (
+          // A re-run is drawn from the result on screen; the first from a sample about as tall as the placeholder.
+          <Skeleton id={`storage:console:${store.type}`} loading={state === "running"} data={result} sample={SAMPLE_RESULT}>
+            {(result) => (
+              <>
+                {result.rows.length === 0 ? (
+                  <div className="flex h-24 items-center justify-center rounded-lg text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline">No results</div>
+                ) : (
+                  <div className="max-h-[420px] overflow-auto rounded-lg ring-1 ring-kumo-hairline">
+                    <table className="w-full text-left font-mono text-xs">
+                      <thead className="sticky top-0 bg-kumo-elevated text-kumo-subtle"><tr>{result.cols.map((c) => <th key={c} className="border-b border-kumo-hairline px-3 py-2 font-medium">{c}</th>)}</tr></thead>
+                      <tbody>{result.rows.map((r, i) => <tr key={i} className="border-b border-kumo-hairline last:border-0 hover:bg-kumo-tint">{r.map((v, j) => <td key={j} className="max-w-[320px] truncate px-3 py-2 whitespace-nowrap text-kumo-default">{v}</td>)}</tr>)}</tbody>
+                    </table>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-kumo-subtle tabular-nums">{result.info}</p>
+              </>
             )}
-            <p className="mt-2 text-xs text-kumo-subtle tabular-nums">{result.info}</p>
-          </>
+          </Skeleton>
         )}
       </div>
     </Modal>

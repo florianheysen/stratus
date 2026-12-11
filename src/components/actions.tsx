@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Input, Loader, Select, Textarea, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { forgetShapes } from "skullet";
+import { Skeleton } from "skullet/react";
+import { Badge, Button, Input, Select, Textarea, cn, useKumoToastManager } from "@cloudflare/kumo";
 import {
   ArrowSquareOutIcon,
   ArrowUUpLeftIcon,
@@ -42,6 +44,7 @@ import {
   type Deployment,
   type ScriptSettings,
 } from "../lib/data";
+import { SAMPLE_DEPLOYMENTS, SAMPLE_ZONES } from "../lib/samples";
 import { Avatar, StatusDot } from "./ui";
 import { CopyField, FormDialog, Modal, OptionCards, slugify, useConfirm } from "./dialogs";
 
@@ -69,6 +72,7 @@ const ActionsCtx = createContext<Ctx>({ open: () => {}, logout: () => {} });
 export const useActions = () => useContext(ActionsCtx);
 
 export async function signOut() {
+  forgetShapes(); // remembered skeleton shapes describe this account
   await fetch("/api/auth/logout", { method: "POST", headers: { "x-stratus": "1" } }).catch(() => {});
 }
 
@@ -135,6 +139,11 @@ function LinkCard({ href, icon: Icon, title, description }: { href: string; icon
   );
 }
 
+/** A list a dialog needs couldn't load. */
+function LoadError({ error }: { error: unknown }) {
+  return <p className="text-xs text-kumo-danger">{error instanceof Error ? error.message : String(error)}</p>;
+}
+
 /* ── Add account (accounts are created in Cloudflare) ── */
 function CreateTeamDialog(props: Common) {
   return (
@@ -190,17 +199,19 @@ export function AddDomainDialog({ project, onAdded, ...props }: Common & { proje
       <div className="flex flex-col gap-4">
         <div>
           <Input autoFocus label="Hostname" placeholder={zones[0] ? `app.${zones[0].name}` : "app.example.com"} value={name} onChange={(e) => setName(e.target.value.toLowerCase().trim())} />
-          <p className={cn("mt-1.5 text-xs", valid && !zone && !zonesQ.isLoading ? "text-kumo-danger" : "text-kumo-subtle")}>
-            {zonesQ.isLoading
-              ? "Loading your zones…"
-              : !valid
-                ? zones.length
-                  ? <>Zones in this account: {zones.slice(0, 4).map((z) => z.name).join(", ")}{zones.length > 4 ? "…" : ""}</>
-                  : "No zone in this account yet. Add a domain to Cloudflare first."
-                : zone
-                  ? <>Zone <span className="font-mono">{zone.name}</span> · DNS and SSL are managed for you</>
-                  : "This hostname isn't in any zone of this account."}
-          </p>
+          <Skeleton id="actions:zones" data={zonesQ.data} sample={SAMPLE_ZONES} className="mt-1.5" error={zonesQ.error && <LoadError error={zonesQ.error} />}>
+            {(zones) => (
+              <p className={cn("text-xs", valid && !zone ? "text-kumo-danger" : "text-kumo-subtle")}>
+                {!valid
+                  ? zones.length
+                    ? <>Zones in this account: {zones.slice(0, 4).map((z) => z.name).join(", ")}{zones.length > 4 ? "…" : ""}</>
+                    : "No zone in this account yet. Add a domain to Cloudflare first."
+                  : zone
+                    ? <>Zone <span className="font-mono">{zone.name}</span> · DNS and SSL are managed for you</>
+                    : "This hostname isn't in any zone of this account."}
+              </p>
+            )}
+          </Skeleton>
         </div>
         {!project && (
           <Select className="w-full" label="Project" hideLabel={false} value={proj} onValueChange={(v) => setProj(String(v))} items={Object.fromEntries(projects.map((p) => [p.name, p.name]))} />
@@ -357,17 +368,21 @@ function AccountDialog(props: Common) {
             <div className="truncate font-medium text-kumo-strong">{name || "Your name"}</div>
             <div className="truncate text-kumo-subtle">{profile?.email ?? me?.user.email}</div>
           </div>
-          {profile && <Badge variant={profile.two_factor_authentication_enabled ? "success" : "neutral"} className="ml-auto">{profile.two_factor_authentication_enabled ? "2FA on" : "2FA off"}</Badge>}
+          {!loadError && (
+            <Skeleton loading={!profile} className="ml-auto">
+              <Badge variant={profile?.two_factor_authentication_enabled ? "success" : "neutral"}>{profile?.two_factor_authentication_enabled ? "2FA on" : "2FA off"}</Badge>
+            </Skeleton>
+          )}
         </div>
         {loadError ? (
           <p className="rounded-lg bg-kumo-recessed p-3 text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline">Profile editing needs the user details scope. {loadError}</p>
-        ) : !profile ? (
-          <div className="flex justify-center py-6"><Loader /></div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
-            <Input label="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
-          </div>
+          <Skeleton loading={!profile}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="First name" value={first} onChange={(e) => setFirst(e.target.value)} />
+              <Input label="Last name" value={last} onChange={(e) => setLast(e.target.value)} />
+            </div>
+          </Skeleton>
         )}
         <Input label="Email" value={profile?.email ?? me?.user.email ?? ""} readOnly disabled />
       </div>
@@ -381,7 +396,8 @@ function InviteDialog({ onInvited, ...props }: Common & { onInvited?: (emails: s
   const toast = useKumoToastManager();
   const qc = useQueryClient();
   const { team } = useTeam();
-  const roles = useRoles().data ?? [];
+  const rolesQ = useRoles();
+  const roles = rolesQ.data ?? [];
   const [raw, setRaw] = useState("");
   const [role, setRole] = useState("");
   useEffect(() => {
@@ -409,10 +425,10 @@ function InviteDialog({ onInvited, ...props }: Common & { onInvited?: (emails: s
           <Textarea autoFocus label="Email addresses" placeholder="ana@example.com, leo@example.com" rows={3} value={raw} onValueChange={setRaw} />
           {invalid.length > 0 && <p className="mt-1.5 text-xs text-kumo-danger">Check {invalid.join(", ")}</p>}
         </div>
-        <div>
+        <Skeleton loading={rolesQ.isLoading} error={rolesQ.error && <LoadError error={rolesQ.error} />}>
           <Select className="w-full" label="Role" hideLabel={false} value={role} onValueChange={(v) => setRole(String(v))} items={Object.fromEntries(roles.map((r) => [r.id, r.name]))} disabled={!roles.length} />
-          <p className="mt-1.5 text-xs text-kumo-subtle">{roles.find((r) => r.id === role)?.description ?? "Loading roles…"}</p>
-        </div>
+          <p className="mt-1.5 min-h-4 text-xs text-kumo-subtle">{rolesQ.isLoading ? "Can see everything in the account, but can't change anything." : roles.find((r) => r.id === role)?.description}</p>
+        </Skeleton>
       </div>
     </FormDialog>
   );
@@ -478,12 +494,14 @@ function RollbackDialog({ project, target, ...props }: Common & { project: strin
   const deploy = useDeployVersion();
   const q = useDeployments(project);
   const all = q.data ?? [];
-  const current = all.find((d) => d.current);
-  const candidates = all.filter((d) => !d.current).slice(0, 5);
+  const versions = (all: Deployment[]) => {
+    const candidates = all.filter((d) => !d.current).slice(0, 5);
+    return { current: all.find((d) => d.current), candidates, list: target && !candidates.some((c) => c.id === target.id) ? [target, ...candidates] : candidates };
+  };
+  const { candidates } = versions(all);
   const [pick, setPick] = useState<string | undefined>(target?.id);
   useEffect(() => { if (!pick && candidates[0]) setPick(candidates[0].id); }, [candidates, pick]);
   const chosen = all.find((d) => d.id === pick) ?? target;
-  const list = target && !candidates.some((c) => c.id === target.id) ? [target, ...candidates] : candidates;
   return (
     <FormDialog
       {...props}
@@ -498,27 +516,31 @@ function RollbackDialog({ project, target, ...props }: Common & { project: strin
         toast.add({ title: "Rolled back", description: `${project} now serves ${chosen!.id.slice(0, 8)}.`, variant: "success" });
       }}
     >
-      <div className="flex flex-col gap-4">
-        {q.isLoading && <div className="flex justify-center py-6"><Loader /></div>}
-        {current && (
-          <div>
-            <div className="mb-1.5 text-[13px] font-medium text-kumo-default">Current production</div>
-            <DeploymentCard d={current} />
-          </div>
-        )}
-        {!q.isLoading && (
-          <div>
-            <div className="mb-1.5 text-[13px] font-medium text-kumo-default">Roll back to</div>
-            {list.length === 0 ? (
-              <p className="rounded-lg bg-kumo-recessed p-3 text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline">No earlier version to roll back to.</p>
-            ) : (
-              <div className="flex flex-col gap-2" role="radiogroup">
-                {list.map((d) => <DeploymentCard key={d.id} d={d} selected={pick === d.id} onSelect={() => setPick(d.id)} />)}
+      <Skeleton id="actions:rollback" data={q.data} sample={SAMPLE_DEPLOYMENTS} error={q.error && <LoadError error={q.error} />}>
+        {(all) => {
+          const { current, list } = versions(all);
+          return (
+            <div className="flex flex-col gap-4">
+              {current && (
+                <div>
+                  <div className="mb-1.5 text-[13px] font-medium text-kumo-default">Current production</div>
+                  <DeploymentCard d={current} />
+                </div>
+              )}
+              <div>
+                <div className="mb-1.5 text-[13px] font-medium text-kumo-default">Roll back to</div>
+                {list.length === 0 ? (
+                  <p className="rounded-lg bg-kumo-recessed p-3 text-[13px] text-kumo-subtle ring-1 ring-kumo-hairline">No earlier version to roll back to.</p>
+                ) : (
+                  <div className="flex flex-col gap-2" role="radiogroup">
+                    {list.map((d) => <DeploymentCard key={d.id} d={d} selected={pick === d.id} onSelect={() => setPick(d.id)} />)}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
-      </div>
+            </div>
+          );
+        }}
+      </Skeleton>
     </FormDialog>
   );
 }

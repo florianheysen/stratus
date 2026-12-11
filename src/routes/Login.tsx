@@ -1,11 +1,13 @@
+import { forgetShapes } from "skullet";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button, Loader, SensitiveInput } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import { CheckIcon, CloudIcon, WarningIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { onUnauthorized } from "../lib/cf";
 import { useAuthConfig, useMe, useTeams } from "../lib/data";
-import { Logo } from "../components/ui";
+import { BusyLabel, Logo } from "../components/ui";
 
 function Frame({ children }: { children: ReactNode }) {
   return (
@@ -41,7 +43,8 @@ export function LoginPage() {
   // "Sign in again" (e.g. after a missing permission): drop the current session first.
   useEffect(() => {
     if (!reconnect) return;
-    fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+    forgetShapes();
+    fetch("/api/auth/logout", { method: "POST", headers: { "x-stratus": "1" } }).finally(() => {
       qc.setQueryData(["me"], null);
       navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true });
     });
@@ -76,15 +79,17 @@ export function LoginPage() {
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-medium text-kumo-strong">Create your Stratus token</div>
             <p className="mt-0.5 mb-2.5 text-xs text-kumo-subtle">Permissions are already selected. Scroll down, click <b>Continue to summary</b>, then <b>Create Token</b>, and copy it.</p>
-            <Button
-              variant={opened ? "secondary" : "primary"}
-              className="w-full justify-center"
-              icon={CloudIcon}
-              disabled={!cfg.data}
-              onClick={() => { window.open(cfg.data!.tokenUrl, "_blank", "noopener"); setOpened(true); }}
-            >
-              {opened ? "Open Cloudflare again" : "Create token on Cloudflare"}
-            </Button>
+            <Skeleton loading={cfg.isLoading}>
+              <Button
+                variant={opened ? "secondary" : "primary"}
+                className="w-full justify-center"
+                icon={CloudIcon}
+                disabled={!cfg.data}
+                onClick={() => { window.open(cfg.data!.tokenUrl, "_blank", "noopener"); setOpened(true); }}
+              >
+                {opened ? "Open Cloudflare again" : "Create token on Cloudflare"}
+              </Button>
+            </Skeleton>
           </div>
         </li>
         <li className="flex gap-3">
@@ -99,7 +104,7 @@ export function LoginPage() {
               </div>
             )}
             <Button type="submit" variant="primary" className="mt-3 h-10 w-full justify-center text-[14px]" disabled={token.trim().length < 30 || busy}>
-              {busy ? <Loader size="sm" /> : "Connect"}
+              <BusyLabel busy={busy}>Connect</BusyLabel>
             </Button>
           </form>
         </li>

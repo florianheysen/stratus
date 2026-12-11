@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Badge, LayerCard, cn } from "@cloudflare/kumo";
+import { Badge, LayerCard, Loader, cn } from "@cloudflare/kumo";
 import { ArrowRightIcon, ArrowUpRightIcon, GitBranchIcon, GitCommitIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import { stateBadge, type DeploymentState, type Framework } from "../data/types";
 import { compact } from "../lib/cf";
@@ -454,13 +454,16 @@ export function JumpChips({ items }: { items: { id: string; label: string; dange
 
 /* ───────────────────────── Query states ───────────────────────── */
 
-export function LoadingRows({ rows = 3, className }: { rows?: number; className?: string }) {
+/**
+ * A button label that keeps its width while busy: the label stays in place (invisible)
+ * and the spinner sits on top, so the button never resizes.
+ */
+export function BusyLabel({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
-    <div className={cn("flex flex-col gap-2", className)} aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-14 animate-pulse rounded-lg bg-kumo-recessed ring-1 ring-kumo-hairline" style={{ animationDelay: `${i * 80}ms` }} />
-      ))}
-    </div>
+    <span className="relative inline-grid place-items-center">
+      <span className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5", busy && "invisible")}>{children}</span>
+      {busy && <span className="col-start-1 row-start-1 inline-flex"><Loader size="sm" /></span>}
+    </span>
   );
 }
 

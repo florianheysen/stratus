@@ -13,6 +13,10 @@ body,
   height: 100%;
 }
 
+/* Skullet picks its skeleton colours from color-scheme. */
+:root[data-mode="dark"] { color-scheme: dark; }
+:root[data-mode="light"] { color-scheme: light; }
+
 body {
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;

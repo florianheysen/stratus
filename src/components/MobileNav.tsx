@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Badge, DropdownMenu, cn } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import {
   BookOpenIcon,
   CaretRightIcon,
@@ -19,6 +20,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { useMe, useProjects, useTeams } from "../lib/data";
+import { SAMPLE_PROJECTS, SAMPLE_TEAM } from "../lib/samples";
 import { useActions } from "./actions";
 import { Avatar, Logo, ProjectIcon } from "./ui";
 
@@ -57,7 +59,7 @@ export function MobileHeader({
   const { team: teamSlug = "", project } = useParams();
   const teams = useTeams().data ?? [];
   const projects = useProjects().data ?? [];
-  const team = teams.find((t) => t.slug === teamSlug) ?? { slug: teamSlug, name: "…", plan: "" };
+  const team = useTeamName(teamSlug);
   const navigate = useNavigate();
   const actions = useActions();
   const { pathname } = useLocation();
@@ -70,7 +72,7 @@ export function MobileHeader({
     <>
       <header className="sticky top-0 z-10 border-b border-kumo-hairline bg-kumo-canvas/90 backdrop-blur-md lg:hidden">
         <div className="flex h-14 items-center gap-1 pr-2 pl-3">
-          <Link to={`/${team.slug}`} aria-label="Home" className="mr-1 shrink-0 rounded-md p-1 transition-transform duration-150 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+          <Link to={`/${teamSlug}`} aria-label="Home" className="mr-1 shrink-0 rounded-md p-1 transition-transform duration-150 active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
             <Logo size={24} />
           </Link>
           <Slash />
@@ -78,8 +80,12 @@ export function MobileHeader({
             <DropdownMenu.Trigger
               render={
                 <button className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-[14px] font-medium text-kumo-strong transition-colors duration-150 hover:bg-kumo-tint active:bg-kumo-recessed active:duration-0 data-[popup-open]:bg-kumo-tint outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-                  <Avatar name={team.name} size={20} />
-                  <span className={cn("truncate", project && "sr-only")}>{team.name}</span>
+                  <Skeleton id="mobile:account" loading={team.loading} className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Avatar name={team.name} size={20} />
+                      <span className={cn("truncate", project && "sr-only")}>{team.name}</span>
+                    </span>
+                  </Skeleton>
                   <CaretUpDownIcon size={12} className="shrink-0 text-kumo-subtle" />
                 </button>
               }
@@ -91,7 +97,7 @@ export function MobileHeader({
                   <DropdownMenu.Item key={t.slug} onClick={() => navigate(`/${t.slug}`)} icon={<Avatar name={t.name} size={18} />}>
                     <span className="flex-1">{t.name}</span>
                     <Badge variant={t.plan === "Enterprise" ? "blue" : "neutral"} className="mr-1">{t.plan}</Badge>
-                    {t.slug === team.slug ? <CheckIcon /> : <span className="w-4" />}
+                    {t.slug === teamSlug ? <CheckIcon /> : <span className="w-4" />}
                   </DropdownMenu.Item>
                 ))}
               </DropdownMenu.Group>
@@ -115,7 +121,7 @@ export function MobileHeader({
                   <DropdownMenu.Group>
                     <DropdownMenu.Label>Projects</DropdownMenu.Label>
                     {projects.map((p) => (
-                      <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => navigate(`/${team.slug}/${p.name}`)}>
+                      <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => navigate(`/${teamSlug}/${p.name}`)}>
                         <span className="flex-1">{p.name}</span>
                         {p.name === project && <CheckIcon />}
                       </DropdownMenu.Item>
@@ -144,6 +150,17 @@ export function MobileHeader({
       />
     </>
   );
+}
+
+/** The current account's name, with a realistic stand-in while accounts load. */
+export function useTeamName(slug: string) {
+  const q = useTeams();
+  const key = `account-name:${slug}`;
+  const real = q.data?.find((t) => t.slug === slug)?.name;
+  // The last name seen stands in while loading, so the skeleton has the real width.
+  useEffect(() => { if (real) localStorage.setItem(key, real); }, [key, real]);
+  const name = real ?? (q.isLoading ? localStorage.getItem(key) ?? SAMPLE_TEAM.name : "Account");
+  return { name, loading: q.isLoading };
 }
 
 function Slash() {
@@ -252,9 +269,9 @@ function MobileMenu({
   const me = useMe().data;
   const user = { name: me?.user.name || me?.user.email?.split("@")[0] || "You", email: me?.user.email ?? "" };
   const { team: teamSlug = "", project } = useParams();
-  const teams = useTeams().data ?? [];
-  const projects = useProjects().data ?? [];
-  const team = teams.find((t) => t.slug === teamSlug) ?? { slug: teamSlug, name: "…", plan: "" };
+  const projectsQ = useProjects();
+  const projectCount = projectsQ.data?.length ?? (projectsQ.isLoading ? SAMPLE_PROJECTS.length : 0);
+  const team = useTeamName(teamSlug);
   const actions = useActions();
 
   useEffect(() => { onClose(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -283,12 +300,16 @@ function MobileMenu({
           <MagnifyingGlassIcon size={18} /> Search…
         </button>
 
-        <Link to={`/${team.slug}/settings`} className="mt-4 flex items-center gap-3 rounded-xl bg-kumo-base p-3 ring-1 ring-kumo-hairline transition-colors duration-150 hover:bg-kumo-tint active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-          <Avatar name={team.name} size={36} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] font-medium text-kumo-strong">{team.name}</div>
-            <div className="text-[13px] text-kumo-subtle">{projects.length} project{projects.length === 1 ? "" : "s"}</div>
-          </div>
+        <Link to={`/${teamSlug}/settings`} className="mt-4 flex items-center gap-3 rounded-xl bg-kumo-base p-3 ring-1 ring-kumo-hairline transition-colors duration-150 hover:bg-kumo-tint active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+          <Skeleton id="mobile:account-card" loading={team.loading || projectsQ.isLoading} className="min-w-0 flex-1">
+            <div className="flex items-center gap-3">
+              <Avatar name={team.name} size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[15px] font-medium text-kumo-strong">{team.name}</div>
+                <div className="text-[13px] text-kumo-subtle">{projectCount} project{projectCount === 1 ? "" : "s"}</div>
+              </div>
+            </div>
+          </Skeleton>
           <CaretRightIcon size={14} className="text-kumo-inactive" />
         </Link>
 
@@ -302,14 +323,18 @@ function MobileMenu({
           </MenuGroup>
         ))}
 
-        {!project && (
-          <MenuGroup title="Pinned projects">
-            {projects.slice(0, 3).map((p) => (
-              <MenuRow key={p.id} to={`/${team.slug}/${p.name}`} leading={<ProjectIcon name={p.name} size={20} />}>
-                {p.name}
-              </MenuRow>
-            ))}
-          </MenuGroup>
+        {!project && !projectsQ.error && (
+          <Skeleton id="mobile:pinned" data={projectsQ.data} sample={SAMPLE_PROJECTS}>
+            {(projects) => (
+              <MenuGroup title="Pinned projects">
+                {projects.slice(0, 3).map((p) => (
+                  <MenuRow key={p.id} to={`/${teamSlug}/${p.name}`} leading={<ProjectIcon name={p.name} size={20} />}>
+                    {p.name}
+                  </MenuRow>
+                ))}
+              </MenuGroup>
+            )}
+          </Skeleton>
         )}
 
         <MenuGroup title="Preferences">
@@ -340,7 +365,7 @@ function MobileMenu({
             </div>
           </div>
           <MenuRow onClick={() => { onClose(); actions.open("account"); }} icon={UserIcon}>Account settings</MenuRow>
-          <MenuRow to={`/${team.slug}/settings/tokens`} icon={TerminalWindowIcon}>API tokens</MenuRow>
+          <MenuRow to={`/${teamSlug}/settings/tokens`} icon={TerminalWindowIcon}>API tokens</MenuRow>
           <MenuRow onClick={() => { onClose(); actions.open("cli"); }} icon={TerminalWindowIcon}>CLI</MenuRow>
           <MenuRow href="https://developers.cloudflare.com/workers/" icon={BookOpenIcon}>Docs</MenuRow>
           <MenuRow onClick={() => { onClose(); actions.open("support"); }} icon={LifebuoyIcon}>Support</MenuRow>

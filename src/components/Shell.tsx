@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { Badge, Button, Dialog, DropdownMenu, Tooltip, cn } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -31,10 +32,11 @@ import {
   UsersIcon,
 } from "@phosphor-icons/react";
 import { useDeployments, useMe, useProjects, useTeams } from "../lib/data";
+import { SAMPLE_PROJECTS } from "../lib/samples";
 import { ActionsProvider, useActions } from "./actions";
 import { ConfirmProvider } from "./dialogs";
 import { Avatar, Logo, ProjectIcon } from "./ui";
-import { MobileHeader } from "./MobileNav";
+import { MobileHeader, useTeamName } from "./MobileNav";
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
 interface NavItem {
@@ -70,10 +72,7 @@ export function Shell() {
 
 function ShellInner() {
   const { team: teamSlug = "", project } = useParams();
-  const teamsQ = useTeams();
-  const teams = teamsQ.data ?? [];
-  const team = teams.find((t) => t.slug === teamSlug) ?? { slug: teamSlug, name: teamsQ.isLoading ? "Loading…" : "Account", plan: "" };
-  const projects = useProjects().data ?? [];
+  const projectsQ = useProjects();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mode, toggleMode] = useMode();
@@ -91,7 +90,7 @@ function ShellInner() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const t = `/${team.slug}`;
+  const t = `/${teamSlug}`;
   const sections: NavSection[] = project
     ? [
         { items: [{ label: "All projects", icon: ArrowLeftIcon, to: t, exact: true }] },
@@ -155,7 +154,7 @@ function ShellInner() {
           collapsed ? "w-[60px]" : "w-[260px]",
         )}
       >
-        <TeamSwitcher teamSlug={team.slug} collapsed={collapsed} />
+        <TeamSwitcher teamSlug={teamSlug} collapsed={collapsed} />
         <div className="px-3 pb-2">
           <button
             onClick={() => setSearchOpen(true)}
@@ -188,19 +187,23 @@ function ShellInner() {
               </ul>
             </div>
           ))}
-          {!project && !collapsed && (
+          {!project && !collapsed && !projectsQ.error && (
             <div className="mt-4">
               <div className="px-3 pb-1.5 text-xs font-medium text-kumo-subtle">Pinned projects</div>
-              <ul className="flex flex-col gap-0.5">
-                {projects.slice(0, 3).map((p) => (
-                  <li key={p.id}>
-                    <Link to={`${t}/${p.name}`} className="flex h-[34px] items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-kumo-default transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-                      <ProjectIcon name={p.name} size={16} />
-                      <span className="truncate">{p.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <Skeleton id="shell:pinned" data={projectsQ.data} sample={SAMPLE_PROJECTS}>
+                {(projects) => (
+                  <ul className="flex flex-col gap-0.5">
+                    {projects.slice(0, 3).map((p) => (
+                      <li key={p.id}>
+                        <Link to={`${t}/${p.name}`} className="flex h-[34px] items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-kumo-default transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+                          <ProjectIcon name={p.name} size={16} />
+                          <span className="truncate">{p.name}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Skeleton>
             </div>
           )}
         </nav>
@@ -237,7 +240,7 @@ function ShellInner() {
         </footer>
       </div>
 
-      <QuickSearch open={searchOpen} onOpenChange={setSearchOpen} teamSlug={team.slug} />
+      <QuickSearch open={searchOpen} onOpenChange={setSearchOpen} teamSlug={teamSlug} />
     </div>
   );
 }
@@ -271,7 +274,7 @@ function TeamSwitcher({ teamSlug, collapsed }: { teamSlug: string; collapsed: bo
   const navigate = useNavigate();
   const actions = useActions();
   const teams = useTeams().data ?? [];
-  const team = teams.find((t) => t.slug === teamSlug) ?? { slug: teamSlug, name: "…", plan: "" };
+  const team = useTeamName(teamSlug);
   return (
     <div className="flex h-[58px] shrink-0 items-center px-3">
       <DropdownMenu>
@@ -281,7 +284,9 @@ function TeamSwitcher({ teamSlug, collapsed }: { teamSlug: string; collapsed: bo
               <Logo />
               {!collapsed && (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kumo-strong">{team.name}</span>
+                  <Skeleton id="shell:account" loading={team.loading} className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-kumo-strong">{team.name}</span>
+                  </Skeleton>
                   <CaretUpDownIcon size={14} className="shrink-0 text-kumo-subtle" />
                 </>
               )}
@@ -295,7 +300,7 @@ function TeamSwitcher({ teamSlug, collapsed }: { teamSlug: string; collapsed: bo
               <DropdownMenu.Item key={t.slug} onClick={() => navigate(`/${t.slug}`)} icon={<Avatar name={t.name} size={18} />}>
                 <span className="flex-1">{t.name}</span>
                 <Badge variant={t.plan === "Enterprise" ? "blue" : "neutral"} className="mr-1">{t.plan}</Badge>
-                {t.slug === team.slug ? <CheckIcon /> : <span className="w-4" />}
+                {t.slug === teamSlug ? <CheckIcon /> : <span className="w-4" />}
               </DropdownMenu.Item>
             ))}
           </DropdownMenu.Group>
@@ -350,20 +355,21 @@ function TopBar({ mode, toggleMode }: { mode: string; toggleMode: () => void }) 
 /** Header breadcrumbs: Team › Project ⌄ › Environment ⌄ (mirrors "Workers & Pages › marketing › Production"). */
 function Crumbs() {
   const { team = "", project, deployment } = useParams();
-  const teams = useTeams().data ?? [];
+  const teamObj = useTeamName(team);
   const projects = useProjects().data ?? [];
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const teamObj = teams.find((t) => t.slug === team) ?? { slug: team, name: "…", plan: "" };
   const page = pathname.split("/").filter(Boolean)[project ? 2 : 1];
   const pageLabel = pathname.startsWith("/new") ? "New project" : page ? page.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : project ? undefined : "Overview";
   const sep = <CaretRightIcon size={12} className="shrink-0 text-kumo-inactive" />;
 
   return (
     <nav className="flex min-w-0 items-center gap-1.5 text-[13px]" aria-label="Breadcrumb">
-      <Link to={`/${teamObj.slug}`} className="flex items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-kumo-subtle transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-        <Avatar name={teamObj.name} size={16} /> {teamObj.name}
-      </Link>
+      <Skeleton id="shell:breadcrumb-account" loading={teamObj.loading} className="min-w-0">
+        <Link to={`/${team}`} className="flex items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-kumo-subtle transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+          <Avatar name={teamObj.name} size={16} /> {teamObj.name}
+        </Link>
+      </Skeleton>
       {project && (
         <>
           {sep}
@@ -379,7 +385,7 @@ function Crumbs() {
               <DropdownMenu.Group>
                 <DropdownMenu.Label>Projects</DropdownMenu.Label>
                 {projects.map((p) => (
-                  <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => navigate(`/${teamObj.slug}/${p.name}`)}>
+                  <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => navigate(`/${team}/${p.name}`)}>
                     <span className="flex-1">{p.name}</span>
                     {p.name === project && <CheckIcon />}
                   </DropdownMenu.Item>

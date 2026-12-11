@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
-import { Button, Dialog, Input, Loader, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Button, Dialog, Input, cn, useKumoToastManager } from "@cloudflare/kumo";
 import { CheckIcon, CopyIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
+import { BusyLabel } from "./ui";
 
 /* ───────────────────────── Modal frame ───────────────────────── */
 
@@ -138,7 +139,7 @@ export function FormDialog({
           {extraFooter && <div className="mr-auto max-sm:order-last">{extraFooter}</div>}
           <Button type="button" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           <Button type="submit" variant={tone === "danger" ? "destructive" : "primary"} disabled={!canSubmit || busy} className="min-w-28 justify-center">
-            {busy ? <Loader size="sm" /> : submitLabel}
+            <BusyLabel busy={busy}>{submitLabel}</BusyLabel>
           </Button>
         </>
       }

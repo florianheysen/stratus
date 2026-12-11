@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, DropdownMenu, Input, Loader, Select, SensitiveInput, Switch, Textarea, useKumoToastManager } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import { ArrowSquareOutIcon, BracketsCurlyIcon, ClockIcon, CopyIcon, DotsThreeIcon, EyeSlashIcon, GithubLogoIcon, LinkSimpleIcon, PencilSimpleIcon, PlusIcon, TrashIcon, TreeStructureIcon } from "@phosphor-icons/react";
 import { cf } from "../lib/cf";
-import { bindingFor, mergeBindings, patchSettings, storeOfBinding, useProject, useScriptSettings, useStores, type Binding } from "../lib/data";
-import { ErrorState, JumpChips, LoadingRows, OnThisPage, Page, Section, SettingRow } from "../components/ui";
+import { bindingFor, mergeBindings, patchSettings, storeOfBinding, useProject, useScriptSettings, useStores, type Binding, type ScriptSettings } from "../lib/data";
+import { SAMPLE_PROJECT, SAMPLE_SETTINGS } from "../lib/samples";
+import { BusyLabel, ErrorState, JumpChips, OnThisPage, Page, Section, SettingRow } from "../components/ui";
 import { ConsequenceList, CopyField, FormDialog, useConfirm } from "../components/dialogs";
 
 const nav = [
@@ -22,9 +24,16 @@ const nav = [
 const VAR_TYPES = ["plain_text", "secret_text", "json"];
 const settingsPath = (acc: string, p: string) => `/accounts/${acc}/workers/scripts/${p}/settings`;
 
+// Sample with variables too, so the skeleton has rows in both sections.
+const SAMPLE: ScriptSettings = {
+  ...SAMPLE_SETTINGS,
+  bindings: [{ name: "SAMPLE_URL", type: "plain_text", text: "https://api.example.com" }, { name: "SAMPLE_KEY", type: "secret_text" }, ...SAMPLE_SETTINGS.bindings],
+};
+const SAMPLE_CRONS = [{ cron: "*/30 * * * *" }];
+
 export function ProjectSettings() {
   const { team = "", project = "" } = useParams();
-  const p = useProject(project).project!;
+  const p = useProject(project).project;
   const settings = useScriptSettings(project);
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -35,18 +44,24 @@ export function ProjectSettings() {
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_200px]">
         <div className="flex min-w-0 flex-col gap-8 lg:gap-10">
           <JumpChips items={nav} />
-          {settings.isLoading ? (
-            <LoadingRows rows={4} />
-          ) : settings.error ? (
+          {settings.error ? (
             <ErrorState error={settings.error} onRetry={() => settings.refetch()} />
           ) : (
-            <>
-              <EnvVarsSection account={team} project={project} bindings={settings.data!.bindings ?? []} />
-              <BindingsSection account={team} project={project} bindings={settings.data!.bindings ?? []} />
-              <DomainsSection account={team} project={project} />
-              <TriggersSection account={team} project={project} />
-              <RuntimeSection account={team} project={project} />
-            </>
+            <Skeleton id="project:settings:bindings" data={settings.data} sample={SAMPLE}>
+              {(s) => (
+                <div className="flex flex-col gap-8 lg:gap-10">
+                  <EnvVarsSection account={team} project={project} bindings={s.bindings ?? []} />
+                  <BindingsSection account={team} project={project} bindings={s.bindings ?? []} />
+                </div>
+              )}
+            </Skeleton>
+          )}
+          <DomainsSection account={team} project={project} />
+          <TriggersSection account={team} project={project} />
+          {!settings.error && (
+            <Skeleton id="project:settings:runtime" data={settings.data} sample={SAMPLE}>
+              {(s) => <RuntimeSection account={team} project={project} s={s} />}
+            </Skeleton>
           )}
 
           <Section id="build" title="Build">
@@ -61,9 +76,15 @@ export function ProjectSettings() {
           </Section>
 
           <Section id="general" title="General">
-            <SettingRow label="Project name" description="Worker names can't be changed. Create a new project to use another name."><span className="font-mono text-[13px] text-kumo-default">{p.name}</span></SettingRow>
-            <SettingRow label="Script tag"><CopyField value={p.id} className="w-64" /></SettingRow>
-            <SettingRow label="Created"><span className="text-[13px] text-kumo-default">{new Date(p.created).toLocaleString()}</span></SettingRow>
+            <Skeleton id="project:settings:general" data={p} sample={SAMPLE_PROJECT}>
+              {(p) => (
+                <>
+                  <SettingRow label="Project name" description="Worker names can't be changed. Create a new project to use another name."><span className="font-mono text-[13px] text-kumo-default">{p.name}</span></SettingRow>
+                  <SettingRow label="Script tag"><CopyField value={p.id} className="w-64" /></SettingRow>
+                  <SettingRow label="Created"><span className="text-[13px] text-kumo-default">{new Date(p.created).toLocaleString()}</span></SettingRow>
+                </>
+              )}
+            </Skeleton>
           </Section>
 
           <Section id="danger" title="Danger zone" danger>
@@ -73,18 +94,18 @@ export function ProjectSettings() {
                 variant="destructive"
                 onClick={() =>
                   confirm({
-                    title: `Delete ${p.name}?`,
+                    title: `Delete ${project}?`,
                     description: "This can't be undone.",
                     danger: true,
                     confirmLabel: "Delete project",
-                    typeToConfirm: p.name,
+                    typeToConfirm: project,
                     body: <ConsequenceList items={["All versions and deployments", "Custom domains and routes stop serving", "Variables, secrets and bindings (bound databases are kept)"]} />,
                     onConfirm: async () => {
-                      await cf(`/accounts/${team}/workers/scripts/${p.name}`, { method: "DELETE", query: { force: true } });
+                      await cf(`/accounts/${team}/workers/scripts/${project}`, { method: "DELETE", query: { force: true } });
                       await qc.invalidateQueries({ queryKey: [team] });
                       navigate(`/${team}`);
                     },
-                    success: { title: "Project deleted", description: p.name },
+                    success: { title: "Project deleted", description: project },
                   })
                 }
               >
@@ -346,12 +367,12 @@ function DomainsSection({ account, project }: { account: string; project: string
   return (
     <Section id="domains" title="Domains and routes" description="Custom domains are managed on the Domains tab.">
       <SettingRow label="workers.dev" description="Serve the Worker on its workers.dev URL.">
-        {sub.isLoading ? <Loader size="sm" /> : <AsyncSwitch label="workers.dev" checked={!!sub.data?.enabled} onChange={(v) => set({ enabled: v })} />}
+        <Skeleton loading={sub.isLoading}><AsyncSwitch label="workers.dev" checked={!!sub.data?.enabled} onChange={(v) => set({ enabled: v })} /></Skeleton>
       </SettingRow>
       <SettingRow label="Preview URLs" description="Give every version its own URL.">
-        {sub.isLoading ? <Loader size="sm" /> : <AsyncSwitch label="Preview URLs" checked={!!sub.data?.previews_enabled} onChange={(v) => set({ previews_enabled: v })} />}
+        <Skeleton loading={sub.isLoading}><AsyncSwitch label="Preview URLs" checked={!!sub.data?.previews_enabled} onChange={(v) => set({ previews_enabled: v })} /></Skeleton>
       </SettingRow>
-      <SettingRow label="Routes" description={routes.isLoading ? "Loading…" : routes.data?.length ? "Zone routes pointing at this Worker." : "No zone route points at this Worker."}>
+      <SettingRow label="Routes" description={<Skeleton loading={routes.isLoading}>{routes.data?.length ? "Zone routes pointing at this Worker." : "No zone route points at this Worker."}</Skeleton>}>
         {routes.data && routes.data.length > 0 && (
           <div className="flex flex-col items-end gap-1">
             {routes.data.map((r) => <span key={r.id} className="font-mono text-xs text-kumo-default">{r.pattern}</span>)}
@@ -381,23 +402,32 @@ function TriggersSection({ account, project }: { account: string; project: strin
   const crons = (q.data ?? []).map((s) => s.cron);
   return (
     <Section id="triggers" title="Cron triggers" description="Run the scheduled() handler on a schedule (UTC)." action={<Button size="sm" icon={PlusIcon} onClick={() => setAdding(true)}>Add cron</Button>}>
-      {q.isLoading && <div className="flex justify-center py-6"><Loader /></div>}
-      {q.error && <div className="px-5 py-6 text-[13px] text-kumo-danger">{(q.error as Error).message}</div>}
-      {q.isSuccess && crons.length === 0 && <div className="px-5 py-6 text-[13px] text-kumo-subtle">No cron triggers.</div>}
-      {crons.map((c) => (
-        <div key={c} className="flex items-center gap-3 border-b border-kumo-hairline px-4 py-3 text-[13px] last:border-b-0 sm:px-5">
-          <ClockIcon className="text-kumo-subtle" />
-          <span className="flex-1 font-mono text-kumo-strong">{c}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            shape="square"
-            icon={TrashIcon}
-            aria-label={`Delete ${c}`}
-            onClick={() => confirm({ title: `Delete ${c}?`, description: "The scheduled handler stops running on this schedule.", danger: true, confirmLabel: "Delete cron", onConfirm: () => save(crons.filter((x) => x !== c)), success: { title: "Cron deleted", description: c } })}
-          />
-        </div>
-      ))}
+      {q.error ? (
+        <div className="px-5 py-6 text-[13px] text-kumo-danger">{(q.error as Error).message}</div>
+      ) : (
+        <Skeleton id="project:settings:triggers" data={q.data} sample={SAMPLE_CRONS}>
+          {(list) =>
+            list.length === 0 ? (
+              <div className="px-5 py-6 text-[13px] text-kumo-subtle">No cron triggers.</div>
+            ) : (
+              list.map(({ cron: c }) => (
+                <div key={c} className="flex items-center gap-3 border-b border-kumo-hairline px-4 py-3 text-[13px] last:border-b-0 sm:px-5">
+                  <ClockIcon className="text-kumo-subtle" />
+                  <span className="flex-1 font-mono text-kumo-strong">{c}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    shape="square"
+                    icon={TrashIcon}
+                    aria-label={`Delete ${c}`}
+                    onClick={() => confirm({ title: `Delete ${c}?`, description: "The scheduled handler stops running on this schedule.", danger: true, confirmLabel: "Delete cron", onConfirm: () => save(crons.filter((x) => x !== c)), success: { title: "Cron deleted", description: c } })}
+                  />
+                </div>
+              ))
+            )
+          }
+        </Skeleton>
+      )}
       <FormDialog
         open={adding}
         onOpenChange={setAdding}
@@ -424,14 +454,13 @@ function TriggersSection({ account, project }: { account: string; project: strin
 
 /* ───────────── Runtime ───────────── */
 
-function RuntimeSection({ account, project }: { account: string; project: string }) {
-  const s = useScriptSettings(project).data;
+function RuntimeSection({ account, project, s }: { account: string; project: string; s: ScriptSettings }) {
   const qc = useQueryClient();
   const toast = useKumoToastManager();
-  const [date, setDate] = useState(s?.compatibility_date ?? "");
-  const [flags, setFlags] = useState((s?.compatibility_flags ?? []).join(", "));
+  const [date, setDate] = useState(s.compatibility_date ?? "");
+  const [flags, setFlags] = useState((s.compatibility_flags ?? []).join(", "));
   const [saving, setSaving] = useState(false);
-  const dirty = date !== (s?.compatibility_date ?? "") || flags !== (s?.compatibility_flags ?? []).join(", ");
+  const dirty = date !== (s.compatibility_date ?? "") || flags !== (s.compatibility_flags ?? []).join(", ");
   const patch = async (body: Parameters<typeof patchSettings>[2], msg: string) => {
     await patchSettings(account, project, body);
     await qc.invalidateQueries({ queryKey: [account, "settings", project] });
@@ -455,20 +484,20 @@ function RuntimeSection({ account, project }: { account: string; project: string
             setSaving(false);
           }}
         >
-          {saving ? <Loader size="sm" /> : "Save"}
+          <BusyLabel busy={saving}>Save</BusyLabel>
         </Button>
       }
     >
       <SettingRow label="Compatibility date" description="Pins the Workers runtime behaviour."><Input size="sm" aria-label="Compatibility date" value={date} onChange={(e) => setDate(e.target.value)} className="w-36 font-mono" /></SettingRow>
       <SettingRow label="Compatibility flags" description="Comma separated, for example nodejs_compat."><Input size="sm" aria-label="Compatibility flags" value={flags} onChange={(e) => setFlags(e.target.value)} className="w-64 font-mono" /></SettingRow>
       <SettingRow label="Smart Placement" description="Run your code close to your backend instead of the user.">
-        <AsyncSwitch label="Smart Placement" checked={s?.placement?.mode === "smart"} onChange={(v) => patch({ placement: v ? { mode: "smart" } : {} }, `Smart Placement ${v ? "on" : "off"}`)} />
+        <AsyncSwitch label="Smart Placement" checked={s.placement?.mode === "smart"} onChange={(v) => patch({ placement: v ? { mode: "smart" } : {} }, `Smart Placement ${v ? "on" : "off"}`)} />
       </SettingRow>
       <SettingRow label="Observability" description="Collect logs and traces. Needed for the Logs tab.">
-        <AsyncSwitch label="Observability" checked={!!s?.observability?.enabled} onChange={(v) => patch({ observability: { ...(s?.observability ?? {}), enabled: v } }, `Observability ${v ? "on" : "off"}`)} />
+        <AsyncSwitch label="Observability" checked={!!s.observability?.enabled} onChange={(v) => patch({ observability: { ...(s.observability ?? {}), enabled: v } }, `Observability ${v ? "on" : "off"}`)} />
       </SettingRow>
       <SettingRow label="Logpush" description="Send trace events to your Logpush jobs.">
-        <AsyncSwitch label="Logpush" checked={!!s?.logpush} onChange={(v) => patch({ logpush: v }, `Logpush ${v ? "on" : "off"}`)} />
+        <AsyncSwitch label="Logpush" checked={!!s.logpush} onChange={(v) => patch({ logpush: v }, `Logpush ${v ? "on" : "off"}`)} />
       </SettingRow>
     </Section>
   );
@@ -481,8 +510,8 @@ function AsyncSwitch({ label, checked, onChange }: { label: string; checked: boo
   const [busy, setBusy] = useState(false);
   useEffect(() => setValue(checked), [checked]);
   return (
-    <span className="flex items-center gap-2">
-      {busy && <Loader size="sm" />}
+    <span className="relative flex items-center">
+      {busy && <span className="absolute right-full mr-2 flex"><Loader size="sm" /></span>}
       <Switch
         aria-label={label}
         checked={value}

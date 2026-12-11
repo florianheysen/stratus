@@ -2,10 +2,11 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cf } from "../lib/cf";
-import { Badge, Button, Input, Loader, Select, SensitiveInput } from "@cloudflare/kumo";
+import { Badge, Button, Input, Select, SensitiveInput } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, CaretDownIcon, CheckCircleIcon, CodeIcon, GithubLogoIcon, PlusIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { templates, uploadWorker, useTeams, validWorkerName, workersDev } from "../lib/data";
-import { Page, PageTitle, Panel, ProjectIcon } from "../components/ui";
+import { BusyLabel, Page, PageTitle, Panel, ProjectIcon } from "../components/ui";
 
 function useAccount() {
   const [params] = useSearchParams();
@@ -72,7 +73,8 @@ export function ImportProject() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const teams = useTeams().data ?? [];
+  const teamsQ = useTeams();
+  const teams = teamsQ.data ?? [];
   const defaultAccount = useAccount();
   const tpl = templates.find((t) => t.id === params.get("template")) ?? blank;
   const [accountId, setAccountId] = useState<string>("");
@@ -85,7 +87,8 @@ export function ImportProject() {
   const [vars, setVars] = useState<{ key: string; value: string }[]>([]);
   const [envKey, setEnvKey] = useState("");
   const [envValue, setEnvValue] = useState("");
-  const sub = useSubdomainFor(account?.id);
+  const subQ = useSubdomainFor(account?.id);
+  const sub = subQ.data || undefined;
 
   const taken = existing.includes(name);
   const nameOk = validWorkerName(name) && !taken;
@@ -140,12 +143,16 @@ export function ImportProject() {
       <div className="flex flex-col gap-4">
         <Panel title="General">
           <div className="grid gap-4 p-4 sm:grid-cols-2">
-            <Select className="w-full" label="Account" hideLabel={false} value={account?.id ?? ""} onValueChange={(v) => setAccountId(String(v))} items={Object.fromEntries(teams.map((t) => [t.id, t.name]))} />
+            <Skeleton loading={teamsQ.isLoading}>
+              <Select className="w-full" label="Account" hideLabel={false} value={account?.id ?? ""} onValueChange={(v) => setAccountId(String(v))} items={Object.fromEntries(teams.map((t) => [t.id, t.name]))} />
+            </Skeleton>
             <div>
               <Input label="Project name" value={name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} className="font-mono" />
-              <p className={`mt-1.5 text-xs ${nameOk ? "text-kumo-subtle" : "text-kumo-danger"}`}>
-                {taken ? "A Worker with this name already exists." : !validWorkerName(name) ? "Lowercase letters, numbers and dashes, up to 63 characters." : workersDev(name, sub)}
-              </p>
+              <Skeleton loading={teamsQ.isLoading || subQ.isLoading} className="mt-1.5">
+                <p className={`text-xs ${nameOk ? "text-kumo-subtle" : "text-kumo-danger"}`}>
+                  {taken ? "A Worker with this name already exists." : !validWorkerName(name) ? "Lowercase letters, numbers and dashes, up to 63 characters." : workersDev(name, sub)}
+                </p>
+              </Skeleton>
             </div>
           </div>
         </Panel>
@@ -195,7 +202,7 @@ export function ImportProject() {
 
         <div className="sticky bottom-0 z-[4] -mx-4 border-t border-kumo-hairline bg-kumo-canvas/90 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
           <Button variant="primary" size="lg" className="w-full justify-center" disabled={!nameOk || !account || phase === "deploying" || !code.trim()} onClick={deploy}>
-            {phase === "deploying" ? <><Loader size="sm" /> Deploying…</> : "Deploy"}
+            <BusyLabel busy={phase === "deploying"}>Deploy</BusyLabel>
           </Button>
         </div>
       </div>
@@ -213,13 +220,12 @@ function useProjectsFor(account?: string) {
   return (q.data ?? []).map((s) => s.id);
 }
 function useSubdomainFor(account?: string) {
-  const q = useQuery({
+  return useQuery({
     queryKey: [account, "subdomain"],
     enabled: !!account,
     staleTime: Infinity,
     queryFn: () => cf<{ subdomain: string }>(`/accounts/${account}/workers/subdomain`).then((r) => r.subdomain).catch(() => ""),
   });
-  return q.data || undefined;
 }
 
 function Collapse({ label, hint, children, defaultOpen }: { label: string; hint?: string; children: ReactNode; defaultOpen?: boolean }) {

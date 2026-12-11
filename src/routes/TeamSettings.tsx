@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Checkbox, DropdownMenu, Input, Loader, Select, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Badge, Button, Checkbox, DropdownMenu, Input, Select, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Skeleton } from "skullet/react";
 import { ArrowSquareOutIcon, DotsThreeIcon, EnvelopeSimpleIcon, KeyIcon, MagnifyingGlassIcon, PlusIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { ago, cf } from "../lib/cf";
 import { useMe, useMembers, usePermissionGroups, useRoles, useTeam, useTokens, type ApiToken, type Member } from "../lib/data";
-import { Avatar, ErrorState, LoadingRows, Page, PageTitle, Section, SettingRow } from "../components/ui";
+import { SAMPLE_MEMBERS, SAMPLE_TOKENS } from "../lib/samples";
+import { Avatar, BusyLabel, ErrorState, Page, PageTitle, Section, SettingRow } from "../components/ui";
 import { useActions } from "../components/actions";
 import { CopyField, FormDialog, OptionCards, useConfirm } from "../components/dialogs";
 
@@ -78,76 +80,81 @@ function Members({ account }: { account: string }) {
   return (
     <Section
       title="Members"
-      toolbar={members.data && <span className="text-[13px] text-kumo-subtle">{members.data.length} members</span>}
+      toolbar={!members.error && <Skeleton loading={!members.data}><span className="text-[13px] text-kumo-subtle">{(members.data ?? SAMPLE_MEMBERS).length} members</span></Skeleton>}
       action={<Button size="sm" variant="primary" icon={PlusIcon} onClick={() => actions.open("invite", { onInvited: () => refresh() })}>Invite member</Button>}
     >
-      {members.isLoading && <LoadingRows rows={3} className="p-4" />}
-      {members.error && <ErrorState error={members.error} onRetry={() => members.refetch()} className="p-4" />}
-      {members.data?.map((m) => {
-        const self = !!me && m.email.toLowerCase() === me.user.email?.toLowerCase();
-        const pending = m.status === "pending";
-        const roleId = m.roles[0]?.id ?? "";
-        return (
-          <div key={m.id} className="flex items-center gap-3 border-b border-kumo-hairline py-3 pr-2 pl-4 last:border-b-0 sm:px-5">
-            <Avatar name={m.name} size={30} className={pending ? "opacity-50" : undefined} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 truncate text-[14px] font-medium text-kumo-strong sm:text-[13px]">
-                <span className="truncate">{m.name}</span> {self && <span className="text-xs font-normal text-kumo-subtle">(you)</span>}
-                {pending && <Badge variant="warning">Pending</Badge>}
-              </div>
-              <div className="truncate text-xs text-kumo-subtle">{m.email}</div>
-            </div>
-            {m.roles.length > 1 ? (
-              <span className="hidden max-w-48 truncate text-xs text-kumo-subtle sm:block" title={m.roles.map((r) => r.name).join(", ")}>{m.roles.length} roles</span>
-            ) : (
-              <Select
-                size="sm"
-                className="w-[140px] sm:w-44"
-                value={roleId}
-                disabled={self || roles.length === 0}
-                onValueChange={(v) => String(v) !== roleId && changeRole(m, String(v))}
-                items={Object.fromEntries([...(roleId && !roles.some((r) => r.id === roleId) ? [[roleId, m.roles[0].name]] : []), ...roles.map((r) => [r.id, r.name])])}
-              />
-            )}
-            <DropdownMenu>
-              <DropdownMenu.Trigger render={<Button size="sm" variant="ghost" shape="square" icon={DotsThreeIcon} aria-label={`${m.name} actions`} />} />
-              <DropdownMenu.Content className="min-w-48">
-                <DropdownMenu.Item icon={EnvelopeSimpleIcon} onClick={() => { navigator.clipboard?.writeText(m.email); toast.add({ title: "Email copied", description: m.email, variant: "info" }); }}>Copy email</DropdownMenu.Item>
-                {!self && (
-                  <>
-                    <DropdownMenu.Separator />
-                    <DropdownMenu.Item
-                      variant="danger"
-                      icon={UserMinusIcon}
-                      onClick={() =>
-                        confirm({
-                          title: pending ? `Cancel invite for ${m.email}?` : `Remove ${m.name}?`,
-                          description: pending ? "The invite stops working." : "They lose access to this account right away. Their Workers keep running.",
-                          danger: true,
-                          confirmLabel: pending ? "Cancel invite" : "Remove member",
-                          onConfirm: async () => {
-                            await cf(`/accounts/${account}/members/${m.id}`, { method: "DELETE" });
-                            await refresh();
-                          },
-                          success: { title: pending ? "Invite cancelled" : "Member removed", description: m.email },
-                        })
-                      }
-                    >
-                      {pending ? "Cancel invite" : "Remove from account"}
-                    </DropdownMenu.Item>
-                  </>
+      {members.error ? (
+        <ErrorState error={members.error} onRetry={() => members.refetch()} className="p-4" />
+      ) : (
+        <Skeleton id="settings:members" data={members.data} sample={SAMPLE_MEMBERS}>
+          {(list) => list.map((m) => {
+            const self = !!me && m.email.toLowerCase() === me.user.email?.toLowerCase();
+            const pending = m.status === "pending";
+            const roleId = m.roles[0]?.id ?? "";
+            return (
+              <div key={m.id} className="flex items-center gap-3 border-b border-kumo-hairline py-3 pr-2 pl-4 last:border-b-0 sm:px-5">
+                <Avatar name={m.name} size={30} className={pending ? "opacity-50" : undefined} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 truncate text-[14px] font-medium text-kumo-strong sm:text-[13px]">
+                    <span className="truncate">{m.name}</span> {self && <span className="text-xs font-normal text-kumo-subtle">(you)</span>}
+                    {pending && <Badge variant="warning">Pending</Badge>}
+                  </div>
+                  <div className="truncate text-xs text-kumo-subtle">{m.email}</div>
+                </div>
+                {m.roles.length > 1 ? (
+                  <span className="hidden max-w-48 truncate text-xs text-kumo-subtle sm:block" title={m.roles.map((r) => r.name).join(", ")}>{m.roles.length} roles</span>
+                ) : (
+                  <Select
+                    size="sm"
+                    className="w-[140px] sm:w-44"
+                    value={roleId}
+                    disabled={self || roles.length === 0}
+                    onValueChange={(v) => String(v) !== roleId && changeRole(m, String(v))}
+                    items={Object.fromEntries([...(roleId && !roles.some((r) => r.id === roleId) ? [[roleId, m.roles[0].name]] : []), ...roles.map((r) => [r.id, r.name])])}
+                  />
                 )}
-              </DropdownMenu.Content>
-            </DropdownMenu>
-          </div>
-        );
-      })}
+                <DropdownMenu>
+                  <DropdownMenu.Trigger render={<Button size="sm" variant="ghost" shape="square" icon={DotsThreeIcon} aria-label={`${m.name} actions`} />} />
+                  <DropdownMenu.Content className="min-w-48">
+                    <DropdownMenu.Item icon={EnvelopeSimpleIcon} onClick={() => { navigator.clipboard?.writeText(m.email); toast.add({ title: "Email copied", description: m.email, variant: "info" }); }}>Copy email</DropdownMenu.Item>
+                    {!self && (
+                      <>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item
+                          variant="danger"
+                          icon={UserMinusIcon}
+                          onClick={() =>
+                            confirm({
+                              title: pending ? `Cancel invite for ${m.email}?` : `Remove ${m.name}?`,
+                              description: pending ? "The invite stops working." : "They lose access to this account right away. Their Workers keep running.",
+                              danger: true,
+                              confirmLabel: pending ? "Cancel invite" : "Remove member",
+                              onConfirm: async () => {
+                                await cf(`/accounts/${account}/members/${m.id}`, { method: "DELETE" });
+                                await refresh();
+                              },
+                              success: { title: pending ? "Invite cancelled" : "Member removed", description: m.email },
+                            })
+                          }
+                        >
+                          {pending ? "Cancel invite" : "Remove from account"}
+                        </DropdownMenu.Item>
+                      </>
+                    )}
+                  </DropdownMenu.Content>
+                </DropdownMenu>
+              </div>
+            );
+          })}
+        </Skeleton>
+      )}
     </Section>
   );
 }
 
 /* ── Billing ── */
 type Subscription = { id: string; state?: string; price?: number; currency?: string; frequency?: string; current_period_end?: string; rate_plan?: { public_name?: string; id?: string }; product?: { name?: string; public_name?: string } };
+const SAMPLE_SUBSCRIPTIONS: Subscription[] = [{ id: "s", state: "Paid", price: 5, currency: "USD", frequency: "monthly", current_period_end: "2026-01-01T00:00:00.000Z", rate_plan: { public_name: "Workers Paid" } }];
 function Billing({ account }: { account: string }) {
   const subs = useQuery({
     queryKey: [account, "subscriptions"],
@@ -157,22 +164,29 @@ function Billing({ account }: { account: string }) {
   return (
     <>
       <Section title="Subscriptions" description="Read from your Cloudflare account. Payment methods and invoices are handled by Cloudflare." action={<a href={dash} target="_blank" rel="noreferrer"><Button size="sm" icon={ArrowSquareOutIcon}>Open billing</Button></a>}>
-        {subs.isLoading && <LoadingRows rows={2} className="p-4" />}
-        {subs.error && <ErrorState error={subs.error} onRetry={() => subs.refetch()} className="p-4" />}
-        {subs.isSuccess && subs.data.length === 0 && (
-          <SettingRow label={<span className="flex items-center gap-2">Free <Badge variant="success">Active</Badge></span>} description="Workers Free: 100k requests per day, 10 ms CPU per request.">
-            <a href={`https://dash.cloudflare.com/${account}/workers/plans`} target="_blank" rel="noreferrer"><Button size="sm" variant="primary">Upgrade</Button></a>
-          </SettingRow>
+        {subs.error ? (
+          <ErrorState error={subs.error} onRetry={() => subs.refetch()} className="p-4" />
+        ) : (
+          <Skeleton id="settings:subscriptions" data={subs.data} sample={SAMPLE_SUBSCRIPTIONS}>
+            {(list) =>
+              list.length === 0 ? (
+                <SettingRow label={<span className="flex items-center gap-2">Free <Badge variant="success">Active</Badge></span>} description="Workers Free: 100k requests per day, 10 ms CPU per request.">
+                  <a href={`https://dash.cloudflare.com/${account}/workers/plans`} target="_blank" rel="noreferrer"><Button size="sm" variant="primary">Upgrade</Button></a>
+                </SettingRow>
+              ) : (
+                list.map((s) => (
+                  <SettingRow
+                    key={s.id}
+                    label={<span className="flex items-center gap-2">{s.rate_plan?.public_name ?? s.product?.public_name ?? s.product?.name ?? "Subscription"} {s.state && <Badge variant={s.state === "Paid" || s.state === "Trial" ? "success" : "outline"}>{s.state}</Badge>}</span>}
+                    description={[s.frequency, s.current_period_end && `renews ${new Date(s.current_period_end).toLocaleDateString()}`].filter(Boolean).join(" · ") || undefined}
+                  >
+                    {s.price != null && <span className="text-[13px] text-kumo-default tabular-nums">{new Intl.NumberFormat(undefined, { style: "currency", currency: s.currency || "USD" }).format(s.price)}</span>}
+                  </SettingRow>
+                ))
+              )
+            }
+          </Skeleton>
         )}
-        {subs.data?.map((s) => (
-          <SettingRow
-            key={s.id}
-            label={<span className="flex items-center gap-2">{s.rate_plan?.public_name ?? s.product?.public_name ?? s.product?.name ?? "Subscription"} {s.state && <Badge variant={s.state === "Paid" || s.state === "Trial" ? "success" : "outline"}>{s.state}</Badge>}</span>}
-            description={[s.frequency, s.current_period_end && `renews ${new Date(s.current_period_end).toLocaleDateString()}`].filter(Boolean).join(" · ") || undefined}
-          >
-            {s.price != null && <span className="text-[13px] text-kumo-default tabular-nums">{new Intl.NumberFormat(undefined, { style: "currency", currency: s.currency || "USD" }).format(s.price)}</span>}
-          </SettingRow>
-        ))}
       </Section>
     </>
   );
@@ -185,6 +199,8 @@ const presets: Record<string, { title: string; description: string; groups: stri
   read: { title: "Read only", description: "Read Workers, analytics and settings.", groups: ["Workers Scripts Read", "Account Analytics Read", "Account Settings Read"] },
   custom: { title: "Custom", description: "Pick permission groups yourself.", groups: [] },
 };
+
+const SAMPLE_GROUPS = ["Workers Scripts Write", "Workers Tail Read", "D1 Write", "Workers KV Storage Write", "Account Settings Read", "Account Analytics Read"].map((name, i) => ({ id: `g${i}`, name, scopes: [] as string[] }));
 
 function Tokens({ account }: { account: string }) {
   const toast = useKumoToastManager();
@@ -202,38 +218,46 @@ function Tokens({ account }: { account: string }) {
   const change = (o: boolean) => { setOpen(o); if (!o) setTimeout(() => { setCreated(null); setName(""); setCustom([]); setSearch(""); }, 200); };
   const byName = useMemo(() => new Map((groups.data ?? []).map((g) => [g.name, g.id])), [groups.data]);
   const chosen = preset === "custom" ? custom : presets[preset].groups.map((n) => byName.get(n)).filter((x): x is string => !!x);
-  const missing = preset === "custom" ? [] : presets[preset].groups.filter((n) => !byName.has(n));
-  const filtered = (groups.data ?? []).filter((g) => g.name.toLowerCase().includes(search.toLowerCase())).slice(0, 80);
+  const missing = preset === "custom" || !groups.data ? [] : presets[preset].groups.filter((n) => !byName.has(n));
   const describe = (t: ApiToken) => [t.issued_on && `Created ${ago(t.issued_on)}`, `Last used ${t.last_used_on ? ago(t.last_used_on) : "never"}`, `Expires ${t.expires_on ? new Date(t.expires_on).toLocaleDateString() : "never"}`].filter(Boolean).join(" · ");
 
   return (
     <Section title="Account API tokens" description="Tokens owned by the account, for CI and the Wrangler CLI." action={<Button size="sm" icon={PlusIcon} onClick={() => setOpen(true)}>Create token</Button>}>
-      {tokens.isLoading && <LoadingRows rows={2} className="p-4" />}
-      {tokens.error && <ErrorState error={tokens.error} onRetry={() => tokens.refetch()} className="p-4" />}
-      {tokens.isSuccess && tokens.data.length === 0 && <div className="px-5 py-10 text-center text-[13px] text-kumo-subtle">No account tokens. Create one to deploy from CI.</div>}
-      {tokens.data?.map((t) => (
-        <SettingRow key={t.id} label={<span className="flex items-center gap-2"><KeyIcon className="text-kumo-subtle" /> {t.name} <Badge variant={t.status === "active" ? "outline" : "warning"}>{t.status}</Badge></span>} description={describe(t)}>
-          <Button
-            size="sm"
-            variant="secondary-destructive"
-            onClick={() =>
-              confirm({
-                title: `Revoke ${t.name}?`,
-                description: "Scripts and CI jobs using this token will fail right away. This can't be undone.",
-                danger: true,
-                confirmLabel: "Revoke token",
-                onConfirm: async () => {
-                  await cf(`/accounts/${account}/tokens/${t.id}`, { method: "DELETE" });
-                  await qc.invalidateQueries({ queryKey: [account, "tokens"] });
-                },
-                success: { title: "Token revoked", description: t.name },
-              })
-            }
-          >
-            Revoke
-          </Button>
-        </SettingRow>
-      ))}
+      {tokens.error ? (
+        <ErrorState error={tokens.error} onRetry={() => tokens.refetch()} className="p-4" />
+      ) : (
+        <Skeleton id="settings:tokens" data={tokens.data} sample={SAMPLE_TOKENS}>
+          {(list) =>
+            list.length === 0 ? (
+              <div className="px-5 py-10 text-center text-[13px] text-kumo-subtle">No account tokens. Create one to deploy from CI.</div>
+            ) : (
+              list.map((t) => (
+                <SettingRow key={t.id} label={<span className="flex items-center gap-2"><KeyIcon className="text-kumo-subtle" /> {t.name} <Badge variant={t.status === "active" ? "outline" : "warning"}>{t.status}</Badge></span>} description={describe(t)}>
+                  <Button
+                    size="sm"
+                    variant="secondary-destructive"
+                    onClick={() =>
+                      confirm({
+                        title: `Revoke ${t.name}?`,
+                        description: "Scripts and CI jobs using this token will fail right away. This can't be undone.",
+                        danger: true,
+                        confirmLabel: "Revoke token",
+                        onConfirm: async () => {
+                          await cf(`/accounts/${account}/tokens/${t.id}`, { method: "DELETE" });
+                          await qc.invalidateQueries({ queryKey: [account, "tokens"] });
+                        },
+                        success: { title: "Token revoked", description: t.name },
+                      })
+                    }
+                  >
+                    Revoke
+                  </Button>
+                </SettingRow>
+              ))
+            )
+          }
+        </Skeleton>
+      )}
       <FormDialog
         open={open}
         onOpenChange={change}
@@ -274,18 +298,26 @@ function Tokens({ account }: { account: string }) {
               <div className="overflow-hidden rounded-lg ring-1 ring-kumo-hairline">
                 <label className="flex h-10 items-center gap-2 border-b border-kumo-hairline px-3">
                   <MagnifyingGlassIcon className="text-kumo-subtle" />
-                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={groups.isLoading ? "Loading permission groups…" : "Search permission groups"} aria-label="Search permission groups" className="h-full w-full bg-transparent text-[13px] outline-none placeholder:text-kumo-placeholder" />
+                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search permission groups" aria-label="Search permission groups" className="h-full w-full bg-transparent text-[13px] outline-none placeholder:text-kumo-placeholder" />
                   {custom.length > 0 && <span className="shrink-0 text-xs text-kumo-subtle">{custom.length} selected</span>}
                 </label>
-                <div className="max-h-56 divide-y divide-kumo-hairline overflow-y-auto">
-                  {groups.isLoading && <div className="flex justify-center py-4"><Loader size="sm" /></div>}
-                  {filtered.map((g) => (
-                    <label key={g.id} className="flex min-h-10 cursor-pointer items-center gap-3 px-3 text-[13px] transition-colors hover:bg-kumo-tint">
-                      <Checkbox checked={custom.includes(g.id)} onCheckedChange={(v) => setCustom((l) => (v ? [...l, g.id] : l.filter((x) => x !== g.id)))} aria-label={g.name} />
-                      <span className="text-kumo-default">{g.name}</span>
-                    </label>
-                  ))}
-                </div>
+                <Skeleton
+                  id="settings:permission-groups"
+                  data={groups.data}
+                  sample={SAMPLE_GROUPS}
+                  error={groups.error && <p className="px-3 py-4 text-[13px] text-kumo-danger">{(groups.error as Error).message}</p>}
+                >
+                  {(all) => (
+                    <div className="max-h-56 divide-y divide-kumo-hairline overflow-y-auto">
+                      {all.filter((g) => g.name.toLowerCase().includes(search.toLowerCase())).slice(0, 80).map((g) => (
+                        <label key={g.id} className="flex min-h-10 cursor-pointer items-center gap-3 px-3 text-[13px] transition-colors hover:bg-kumo-tint">
+                          <Checkbox checked={custom.includes(g.id)} onCheckedChange={(v) => setCustom((l) => (v ? [...l, g.id] : l.filter((x) => x !== g.id)))} aria-label={g.name} />
+                          <span className="text-kumo-default">{g.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </Skeleton>
               </div>
             )}
             <Select className="w-full" label="Expiration" hideLabel={false} value={expires} onValueChange={(v) => setExpires(String(v))} items={{ "30": "30 days", "90": "90 days", "365": "1 year", never: "No expiration" }} />
@@ -325,7 +357,7 @@ function General({ account, name: initial }: { account: string; name: string }) 
               setSaving(false);
             }}
           >
-            {saving ? <Loader size="sm" /> : "Save"}
+            <BusyLabel busy={saving}>Save</BusyLabel>
           </Button>
         }
       >

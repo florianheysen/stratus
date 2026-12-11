@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router";
 import { Button, Select, cn, useKumoToastManager } from "@cloudflare/kumo";
-import { ArrowClockwiseIcon, CopyIcon, MagnifyingGlassIcon, PauseIcon, PlayIcon, XIcon } from "@phosphor-icons/react";
-import { useLogs, useProject, type LogLine } from "../lib/data";
+import { ArrowClockwiseIcon, CopyIcon, PauseIcon, PlayIcon, XIcon } from "@phosphor-icons/react";
+import { Skeleton } from "skullet/react";
+import { useLogs, type LogLine } from "../lib/data";
+import { SAMPLE_LOGS } from "../lib/samples";
 import { ErrorState, Page, PageTitle, Toolbar } from "../components/ui";
 
 const MINUTES: Record<string, number> = { "30m": 30, "1h": 60, "1d": 1440, "3d": 4320 };
@@ -22,7 +24,6 @@ function statusColor(s: number) {
 
 export function LogsPage() {
   const { project } = useParams();
-  const p = useProject(project).project;
   const [q, setQ] = useState("");
   const [range, setRange] = useState("30m");
   const [live, setLive] = useState(true);
@@ -53,7 +54,7 @@ export function LogsPage() {
       <PageTitle
         title="Logs"
         docs="https://developers.cloudflare.com/workers/observability/logs/"
-        description={p ? `Requests and console output for ${p.name}, from Workers Observability.` : "Requests and console output across your Workers, from Workers Observability."}
+        description={project ? `Requests and console output for ${project}, from Workers Observability.` : "Requests and console output across your Workers, from Workers Observability."}
       />
 
       {/* Toolbar */}
@@ -120,46 +121,27 @@ export function LogsPage() {
               {!sel && <><span className="text-right">Duration</span><span className="text-right">Region</span></>}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {query.isLoading && <div className="px-6 py-16 text-center text-[13px] text-kumo-subtle">Loading events…</div>}
-              {query.error && <ErrorState error={query.error} onRetry={() => query.refetch()} className="m-4" />}
-              {query.isSuccess && rows.length === 0 && (
-                <div className="px-6 py-16 text-center text-[13px] text-kumo-subtle">
-                  {logs.length ? "No logs match these filters." : "No events in this period. Logs need Observability turned on in the project's Runtime settings."}
-                </div>
+              {query.error ? (
+                <ErrorState error={query.error} onRetry={() => query.refetch()} className="m-4" />
+              ) : (
+                <Skeleton id={project ? "project:logs:events" : "logs:events"} data={query.data && rows} sample={SAMPLE_LOGS}>
+                  {(rows) =>
+                    rows.length === 0 ? (
+                      <div className="px-6 py-16 text-center text-[13px] text-kumo-subtle">
+                        {logs.length ? "No logs match these filters." : "No events in this period. Logs need Observability turned on in the project's Runtime settings."}
+                      </div>
+                    ) : (
+                      rows.map((l, i) => <LogRow key={l.id} log={l} cols={cols} compact={!!sel} selected={selected === i} onClick={() => setSelected(selected === i ? null : i)} />)
+                    )
+                  }
+                </Skeleton>
               )}
-              {rows.map((l, i) => (
-                <button
-                  key={l.id}
-                  onClick={() => setSelected(selected === i ? null : i)}
-                  className={cn("block w-full border-b border-kumo-hairline text-left last:border-b-0", selected === i ? "bg-kumo-tint" : "hover:bg-kumo-tint active:bg-kumo-tint")}
-                >
-                  {/* Mobile: two-line row */}
-                  <span className="flex items-start gap-3 px-4 py-3 md:hidden">
-                    <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", LEVELS.find((x) => x.key === l.level)!.dot)} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2 font-mono text-[13px]">
-                        <span className={cn("font-medium tabular-nums", statusColor(l.status))}>{l.status}</span>
-                        <span className="text-kumo-subtle">{l.method}</span>
-                        <span className="truncate text-kumo-strong">{l.path || l.message}</span>
-                      </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-xs text-kumo-subtle tabular-nums">
-                        {l.time} <span aria-hidden>·</span> {l.duration} <span aria-hidden>·</span> {l.region}
-                      </span>
-                    </span>
-                  </span>
-                  <span className={cn("hidden h-8 items-center gap-3 px-4 font-mono text-xs md:grid", cols)}>
-                  <span className={cn("size-1.5 rounded-full", LEVELS.find((x) => x.key === l.level)!.dot)} />
-                  <span className="truncate text-kumo-subtle tabular-nums">{l.time}</span>
-                  <span className={cn("font-medium tabular-nums", statusColor(l.status))}>{l.status}</span>
-                  <span className="text-kumo-default">{l.method}</span>
-                  <span className="truncate text-kumo-default">{!sel && <span className="text-kumo-subtle">{l.host}</span>}{l.path || l.message}</span>
-                  {!sel && <><span className="text-right text-kumo-subtle tabular-nums">{l.duration}</span><span className="text-right text-kumo-subtle">{l.region}</span></>}
-                  </span>
-                </button>
-              ))}
             </div>
             <div className="flex h-8 shrink-0 items-center border-t border-kumo-hairline bg-kumo-elevated px-4 text-xs text-kumo-subtle">
-              {rows.length} of {logs.length} events{live && " · refreshing every 5 s"}
+              <Skeleton loading={!query.data && !query.error}>
+                <span className="tabular-nums">{query.data ? rows.length : SAMPLE_LOGS.length} of {query.data ? logs.length : SAMPLE_LOGS.length} events</span>
+              </Skeleton>
+              {live && <>&nbsp;· refreshing every 5 s</>}
             </div>
           </div>
           {sel && <Detail log={sel} onClose={() => setSelected(null)} />}
@@ -167,6 +149,38 @@ export function LogsPage() {
         </div>
       </div>
     </Page>
+  );
+}
+
+function LogRow({ log, cols, compact, selected, onClick }: { log: LogLine; cols: string; compact: boolean; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn("block w-full border-b border-kumo-hairline text-left last:border-b-0", selected ? "bg-kumo-tint" : "hover:bg-kumo-tint active:bg-kumo-tint")}
+    >
+      {/* Mobile: two-line row */}
+      <span className="flex items-start gap-3 px-4 py-3 md:hidden">
+        <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", LEVELS.find((x) => x.key === log.level)!.dot)} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 font-mono text-[13px]">
+            <span className={cn("font-medium tabular-nums", statusColor(log.status))}>{log.status}</span>
+            <span className="text-kumo-subtle">{log.method}</span>
+            <span className="truncate text-kumo-strong">{log.path || log.message}</span>
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-kumo-subtle tabular-nums">
+            {log.time} <span aria-hidden>·</span> {log.duration} <span aria-hidden>·</span> {log.region}
+          </span>
+        </span>
+      </span>
+      <span className={cn("hidden h-8 items-center gap-3 px-4 font-mono text-xs md:grid", cols)}>
+        <span className={cn("size-1.5 rounded-full", LEVELS.find((x) => x.key === log.level)!.dot)} />
+        <span className="truncate text-kumo-subtle tabular-nums">{log.time}</span>
+        <span className={cn("font-medium tabular-nums", statusColor(log.status))}>{log.status}</span>
+        <span className="text-kumo-default">{log.method}</span>
+        <span className="truncate text-kumo-default">{!compact && <span className="text-kumo-subtle">{log.host}</span>}{log.path || log.message}</span>
+        {!compact && <><span className="text-right text-kumo-subtle tabular-nums">{log.duration}</span><span className="text-right text-kumo-subtle">{log.region}</span></>}
+      </span>
+    </button>
   );
 }
 

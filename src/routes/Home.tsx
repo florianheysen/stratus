@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Skeleton } from "skullet/react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Banner, Button, DropdownMenu, LayerCard, Select, useKumoToastManager } from "@cloudflare/kumo";
 import { FormDialog, OptionCards } from "../components/dialogs";
-import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, DotsThreeIcon, GlobeIcon, InfoIcon, MagnifyingGlassIcon, PlusIcon, StarIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, DotsThreeIcon, GlobeIcon, InfoIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 import { compact } from "../lib/cf";
 import { useAnalytics, useDeployments, useDomains, useProjects } from "../lib/data";
+import { SAMPLE_ANALYTICS, SAMPLE_DEPLOYMENTS, SAMPLE_DOMAINS, SAMPLE_PROJECTS } from "../lib/samples";
 import { Metric, Page, ProjectIcon } from "../components/ui";
 import { AddNewMenu } from "./TeamOverview";
 
@@ -19,9 +21,13 @@ export function Home() {
     return allCharts.slice(0, 4).map((c) => c.label);
   });
   const setCharts = (f: (c: string[]) => string[]) => setChartsState((c) => { const n = f(c); localStorage.setItem("home-charts", JSON.stringify(n)); return n; });
-  const projects = useProjects().data ?? [];
-  const domains = useDomains().data ?? [];
-  const deployments = useDeployments().data ?? [];
+  // Errors fall back to an empty list: the home columns are a summary, each list page shows the error.
+  const projectsQ = useProjects();
+  const domainsQ = useDomains();
+  const deploymentsQ = useDeployments();
+  const projects = projectsQ.error ? [] : projectsQ.data;
+  const domains = domainsQ.error ? [] : domainsQ.data;
+  const deployments = deploymentsQ.error ? [] : deploymentsQ.data;
   const stats = useAnalytics(Number(range));
   const [adding, setAdding] = useState(false);
   const [pick, setPick] = useState("");
@@ -58,32 +64,50 @@ export function Home() {
       </div>
 
       <div className="mt-4 grid gap-8 md:mt-6 md:grid-cols-3 md:gap-6">
-        <ListColumn title="Projects" count={projects.length} to={`${t}/projects`} action={<AddNewMenu compact />}>
-          {projects.length === 0 && <li className="py-3 text-[13px] text-kumo-subtle">No Workers yet.</li>}
-          {projects.slice(0, 5).map((p) => (
-            <Row key={p.id} to={`${t}/${p.name}`} icon={<ProjectIcon name={p.name} size={18} />} label={p.name} />
-          ))}
+        <ListColumn title="Projects" count={projects?.length} to={`${t}/projects`} action={<AddNewMenu compact />}>
+          <Skeleton id="home:projects" data={projects} sample={SAMPLE_PROJECTS}>
+            {(projects) => (
+              <ul className="divide-y divide-kumo-hairline">
+                {projects.length === 0 && <li className="py-3 text-[13px] text-kumo-subtle">No Workers yet.</li>}
+                {projects.slice(0, 5).map((p) => (
+                  <Row key={p.id} to={`${t}/${p.name}`} icon={<ProjectIcon name={p.name} size={18} />} label={p.name} />
+                ))}
+              </ul>
+            )}
+          </Skeleton>
         </ListColumn>
-        <ListColumn title="Domains" count={domains.length} to={`${t}/domains`}>
-          {domains.slice(0, 5).map((d) => (
-            <Row key={d.id} to={`${t}/${d.project}`} icon={<GlobeIcon size={16} className="text-kumo-subtle" />} label={d.name} />
-          ))}
-          {domains.length === 0 && <li className="py-3 text-[13px] text-kumo-subtle">No custom domains yet.</li>}
+        <ListColumn title="Domains" count={domains?.length} to={`${t}/domains`}>
+          <Skeleton id="home:domains" data={domains} sample={SAMPLE_DOMAINS}>
+            {(domains) => (
+              <ul className="divide-y divide-kumo-hairline">
+                {domains.slice(0, 5).map((d) => (
+                  <Row key={d.id} to={`${t}/${d.project}`} icon={<GlobeIcon size={16} className="text-kumo-subtle" />} label={d.name} />
+                ))}
+                {domains.length === 0 && <li className="py-3 text-[13px] text-kumo-subtle">No custom domains yet.</li>}
+              </ul>
+            )}
+          </Skeleton>
         </ListColumn>
         <ListColumn title="Recents">
-          {deployments.slice(0, 5).map((d) => (
-            <Row
-              key={d.id}
-              to={`${t}/${d.project}/deployments/${d.id}`}
-              icon={<ClockCounterClockwiseIcon size={16} className="text-kumo-subtle" />}
-              label={
-                <>
-                  <span className="text-kumo-subtle">{d.project} / </span>
-                  {d.current ? "Live" : d.id.slice(0, 8)}
-                </>
-              }
-            />
-          ))}
+          <Skeleton id="home:recents" data={deployments} sample={SAMPLE_DEPLOYMENTS.slice(0, 5)}>
+            {(deployments) => (
+              <ul className="divide-y divide-kumo-hairline">
+                {deployments.slice(0, 5).map((d) => (
+                  <Row
+                    key={d.id}
+                    to={`${t}/${d.project}/deployments/${d.id}`}
+                    icon={<ClockCounterClockwiseIcon size={16} className="text-kumo-subtle" />}
+                    label={
+                      <>
+                        <span className="text-kumo-subtle">{d.project} / </span>
+                        {d.current ? "Live" : d.id.slice(0, 8)}
+                      </>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </Skeleton>
         </ListColumn>
       </div>
 
@@ -115,7 +139,13 @@ export function Home() {
                   </DropdownMenu.Content>
                 </DropdownMenu>
               </div>
-              <Metric label={m.label} value={stats.data ? m.value(stats.data) : stats.error ? "—" : "…"} data={stats.data ? m.series(stats.data) : []} color={m.color} lowerIsBetter={m.lowerIsBetter} />
+              {stats.error ? (
+                <Metric label={m.label} value="—" data={[]} color={m.color} lowerIsBetter={m.lowerIsBetter} />
+              ) : (
+                <Skeleton id={`home:chart:${m.label}`} data={stats.data} sample={SAMPLE_ANALYTICS}>
+                  {(s) => <Metric label={m.label} value={m.value(s)} data={m.series(s)} color={m.color} lowerIsBetter={m.lowerIsBetter} />}
+                </Skeleton>
+              )}
             </LayerCard.Primary>
           </LayerCard>
         ))}
@@ -152,6 +182,7 @@ const allCharts: { label: string; description: string; value: (s: Stats) => stri
   { label: "CPU time (p99)", description: "Slowest 1% of invocations", value: (s) => `${(s.cpuP99 / 1000).toFixed(2)} ms`, series: (s) => s.series.map((d) => d.requests), color: "var(--color-kumo-warning)", lowerIsBetter: true },
 ];
 
+/** `count` is shown when `to` is set; undefined there means it's still loading. */
 function ListColumn({ title, count, to, action, children }: { title: string; count?: number; to?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
@@ -159,7 +190,9 @@ function ListColumn({ title, count, to, action, children }: { title: string; cou
         {to ? (
           <Link to={to} className="flex items-center gap-1.5 text-[13px] font-medium text-kumo-subtle hover:text-kumo-default">
             {title}
-            {count != null && <span className="rounded-md bg-kumo-recessed px-1.5 text-xs ring-1 ring-kumo-hairline">{count}</span>}
+            <Skeleton loading={count == null}>
+              <span className="rounded-md bg-kumo-recessed px-1.5 text-xs tabular-nums ring-1 ring-kumo-hairline">{count ?? 0}</span>
+            </Skeleton>
             <CaretRightIcon size={12} />
           </Link>
         ) : (
@@ -167,7 +200,7 @@ function ListColumn({ title, count, to, action, children }: { title: string; cou
         )}
         <span className="ml-auto">{action}</span>
       </div>
-      <ul className="divide-y divide-kumo-hairline">{children}</ul>
+      {children}
     </div>
   );
 }
