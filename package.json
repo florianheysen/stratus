@@ -30,7 +30,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && cf deploy",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p worker"
+    "typecheck": "cf workers types && tsc --noEmit && tsc --noEmit -p worker"
   },
   "dependencies": {
     "@cloudflare/kumo": "^2.20.0",
