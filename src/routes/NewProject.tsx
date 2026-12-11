@@ -26,7 +26,7 @@ export function NewProject() {
           <div className="grid gap-3 p-4 sm:grid-cols-2">
             {templates.map((t) => (
               <Link key={t.id} to={`/new/import?template=${t.id}${account ? `&account=${account.id}` : ""}`} className="group overflow-hidden rounded-lg ring-1 ring-kumo-hairline transition-shadow hover:shadow-md">
-                <div className="flex aspect-[16/8] items-center justify-center border-b border-kumo-hairline bg-kumo-recessed"><ProjectIcon name={t.name} size={36} /></div>
+                <div className="flex aspect-[16/8] items-center justify-center border-b border-kumo-hairline bg-kumo-recessed"><ProjectIcon name={t.name} size={36} plain /></div>
                 <div className="px-3 py-2.5">
                   <div className="flex items-center justify-between text-[13px] font-medium text-kumo-strong">
                     {t.name} <ArrowRightIcon size={12} className="text-kumo-inactive transition-transform group-hover:translate-x-0.5 group-hover:text-kumo-default" />
@@ -117,7 +117,7 @@ export function ImportProject() {
         <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.01em] text-kumo-strong">Your project is live</h1>
         <p className="mt-1 text-[13px] text-kumo-subtle">{name} is deployed on Cloudflare's network. The workers.dev URL can take a minute to answer the first time.</p>
         <div className="mt-8 flex w-full items-center gap-3 rounded-lg bg-kumo-base p-4 text-left ring-1 ring-kumo-hairline">
-          <ProjectIcon name={name} size={36} />
+          <ProjectIcon name={name} size={36} plain />
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-medium text-kumo-strong">{name}</div>
             <a href={`https://${host}`} target="_blank" rel="noreferrer" className="block truncate text-xs text-kumo-link hover:underline">{host}</a>

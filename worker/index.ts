@@ -184,6 +184,27 @@ app.post("/graphql", (c) => proxy(c, `${API}/graphql`));
 
 /* ───────────── screenshots ───────────── */
 
+/**
+ * Public hostname of a project, resolved from the user's own account (never taken from the client).
+ *  - production: its first custom domain, else its workers.dev URL if enabled.
+ *  - version:    that version's preview URL, if preview URLs are on.
+ */
+async function siteHost(token: string, acc: string, name: string, target: "production" | "version", version = ""): Promise<string | undefined> {
+  const [domains, scriptSub, accSub] = await Promise.all([
+    target === "production" ? cfGet<{ hostname: string; service: string }[]>(token, `/accounts/${acc}/workers/domains?service=${encodeURIComponent(name)}`) : null,
+    cfGet<{ enabled: boolean; previews_enabled: boolean }>(token, `/accounts/${acc}/workers/scripts/${encodeURIComponent(name)}/subdomain`),
+    cfGet<{ subdomain: string }>(token, `/accounts/${acc}/workers/subdomain`),
+  ]);
+  const sub = accSub.result?.subdomain;
+  if (target === "production") {
+    return domains?.result?.find((d) => d.service === name)?.hostname ?? (scriptSub.result?.enabled && sub ? `${name}.${sub}.workers.dev` : undefined);
+  }
+  return scriptSub.result?.previews_enabled && sub ? `${version.slice(0, 8)}-${name}.${sub}.workers.dev` : undefined;
+}
+
+/** Headers for images we serve from a user's site: never run as a page on Stratus' origin (SVG can carry scripts). */
+const IMAGE_SAFETY = { "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" };
+
 const SHOT_TTL = 60 * 60 * 24 * 30; // keep a capture 30 days
 const SHOT_FAIL_TTL = 60 * 15; // don't retry a failing site for 15 minutes
 
@@ -209,25 +230,12 @@ app.get("/screenshot", async (c) => {
   const key = `shot:${acc}:${name}:${target}:${v}`;
   const cached = await c.env.SESSIONS.getWithMetadata<{ type: string }>(key, "arrayBuffer");
   if (cached.value) {
-    return new Response(cached.value, { headers: { "content-type": cached.metadata?.type ?? "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
+    return new Response(cached.value, { headers: { "content-type": cached.metadata?.type ?? "image/jpeg", "cache-control": "private, max-age=31536000, immutable", ...IMAGE_SAFETY } });
   }
   if (await c.env.SESSIONS.get(`${key}:fail`)) return noShot(404, "unavailable");
   if (!c.env.BROWSER) return noShot(404, "no_browser");
 
-  // Where the site lives.
-  const [domains, scriptSub, accSub] = await Promise.all([
-    target === "production" ? cfGet<{ hostname: string; service: string }[]>(token, `/accounts/${acc}/workers/domains?service=${encodeURIComponent(name)}`) : null,
-    cfGet<{ enabled: boolean; previews_enabled: boolean }>(token, `/accounts/${acc}/workers/scripts/${encodeURIComponent(name)}/subdomain`),
-    cfGet<{ subdomain: string }>(token, `/accounts/${acc}/workers/subdomain`),
-  ]);
-  const sub = accSub.result?.subdomain;
-  let host: string | undefined;
-  if (target === "production") {
-    host = domains?.result?.find((d) => d.service === name)?.hostname;
-    if (!host && scriptSub.result?.enabled && sub) host = `${name}.${sub}.workers.dev`;
-  } else if (scriptSub.result?.previews_enabled && sub) {
-    host = `${v.slice(0, 8)}-${name}.${sub}.workers.dev`;
-  }
+  const host = await siteHost(token, acc, name, target as "production" | "version", v);
   if (!host) return noShot(404, "no_public_url");
 
   const res = await c.env.BROWSER.quickAction("screenshot", {
@@ -248,7 +256,76 @@ app.get("/screenshot", async (c) => {
   const type = res.headers.get("content-type") ?? "image/jpeg";
   const img = await res.arrayBuffer();
   await c.env.SESSIONS.put(key, img, { expirationTtl: SHOT_TTL, metadata: { type } });
-  return new Response(img, { headers: { "content-type": type, "cache-control": "private, max-age=31536000, immutable" } });
+  return new Response(img, { headers: { "content-type": type, "cache-control": "private, max-age=31536000, immutable", ...IMAGE_SAFETY } });
+});
+
+/* ───────────── favicons ───────────── */
+
+const FAV_TTL = 60 * 60 * 24; // re-read a site's icon once a day
+const FAV_NONE_TTL = 60 * 60; // a site without one (or not up yet): look again within the hour
+const FAV_MAX = 200 * 1024;
+
+/** Finds a site's icon the way browsers do: <link rel="icon">, then apple-touch-icon, then /favicon.ico. */
+async function findFavicon(host: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+  const ua = { "user-agent": "Mozilla/5.0 (compatible; Stratus)" };
+  const page = await fetch(`https://${host}/`, { headers: { ...ua, accept: "text/html" }, signal: AbortSignal.timeout(5000) }).catch(() => null);
+  const base = page?.url || `https://${host}/`;
+  const found: { href: string; score: number }[] = [];
+  if (page?.ok && page.headers.get("content-type")?.includes("text/html")) {
+    await new HTMLRewriter()
+      .on("link[rel][href]", {
+        element(el) {
+          const rel = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+          const href = el.getAttribute("href") ?? "";
+          if (!href || href.startsWith("data:")) return;
+          const svg = (el.getAttribute("type") ?? "").includes("svg") || /\.svg(\?|$)/i.test(href);
+          const size = parseInt(el.getAttribute("sizes") ?? "", 10) || 0;
+          if (rel.includes("icon")) found.push({ href, score: svg ? 300 : size >= 32 ? 200 + Math.min(size, 99) : 100 + size });
+          else if (rel.includes("apple-touch-icon")) found.push({ href, score: 50 });
+        },
+      })
+      .transform(page)
+      .arrayBuffer();
+  } else await page?.body?.cancel();
+  const urls = [...found.sort((a, b) => b.score - a.score).map((f) => f.href), "/favicon.ico"];
+  for (const href of urls.slice(0, 4)) {
+    let url: URL;
+    try { url = new URL(href, base); } catch { continue; }
+    if (url.protocol !== "https:") continue;
+    const r = await fetch(url, { headers: ua, signal: AbortSignal.timeout(5000) }).catch(() => null);
+    if (!r?.ok) { await r?.body?.cancel(); continue; }
+    const ct = (r.headers.get("content-type") ?? "").split(";")[0].trim();
+    const type = ct.startsWith("image/") ? ct : /\.ico$/i.test(url.pathname) ? "image/x-icon" : "";
+    const bytes = await r.arrayBuffer();
+    if (type && bytes.byteLength > 0 && bytes.byteLength <= FAV_MAX) return { bytes, type };
+  }
+  return null;
+}
+
+/** A project's favicon, cached a day in KV (an hour when it has none). 404 when it has none: the UI then shows a globe, like browsers. */
+app.get("/favicon", async (c) => {
+  const sess = await loadSession(c);
+  if (!sess) return unauthorized(c);
+  const token = await accessToken(c, sess);
+  if (!token) return unauthorized(c);
+  const { acc = "", name = "" } = c.req.query();
+  if (!/^[a-f0-9]{32}$/.test(acc) || !/^[A-Za-z0-9_-]{1,63}$/.test(name)) return c.json({ error: "bad_request" }, 400);
+
+  const key = `favicon:${acc}:${name}`;
+  const send = (bytes: ArrayBuffer, type: string) =>
+    new Response(bytes, { headers: { "content-type": type, "cache-control": "private, max-age=21600", ...IMAGE_SAFETY } });
+  const none = () => c.json({ error: "no_favicon" }, 404, { "cache-control": "private, max-age=3600" });
+
+  const cached = await c.env.SESSIONS.getWithMetadata<{ type: string }>(key, "arrayBuffer");
+  if (cached.value) return cached.metadata?.type ? send(cached.value, cached.metadata.type) : none();
+
+  const host = await siteHost(token, acc, name, "production");
+  // A Worker can't fetch its own workers.dev URL: Stratus' icon is right here.
+  if (host === new URL(c.req.url).host) return c.redirect("/favicon.svg?v=2", 302);
+  const icon = host ? await findFavicon(host) : null;
+  // An empty value marks "no icon", so we don't look again for a day either.
+  await c.env.SESSIONS.put(key, icon?.bytes ?? new ArrayBuffer(0), { expirationTtl: icon ? FAV_TTL : FAV_NONE_TTL, metadata: icon ? { type: icon.type } : {} });
+  return icon ? send(icon.bytes, icon.type) : none();
 });
 
 app.notFound((c) => c.json({ success: false, errors: [{ code: 404, message: "Not found" }] }, 404));

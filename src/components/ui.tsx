@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { Badge, LayerCard, Loader, cn } from "@cloudflare/kumo";
-import { ArrowRightIcon, ArrowUpRightIcon, GitBranchIcon, GitCommitIcon, GithubLogoIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, ArrowUpRightIcon, GitBranchIcon, GitCommitIcon, GithubLogoIcon, GlobeIcon } from "@phosphor-icons/react";
 import { stateBadge, type DeploymentState, type Framework } from "../data/types";
 import { compact } from "../lib/cf";
 
@@ -48,8 +48,40 @@ export function FrameworkIcon({ framework, size = 32 }: { framework: Framework; 
   );
 }
 
-/** Project tile: initial of the Worker name on a stable hue. */
-export function ProjectIcon({ name, size = 32 }: { name: string; size?: number }) {
+/**
+ * Project icon: the site's favicon, like a browser tab, fetched and cached by the Worker.
+ * Until it loads, and for Workers without a site or an icon, a globe stands in (the browsers' default).
+ * `plain` draws the letter tile instead, for things that aren't deployed projects (templates).
+ */
+export function ProjectIcon({ name, size = 32, plain = false }: { name: string; size?: number; plain?: boolean }) {
+  const acc = useParams().team ?? "";
+  // Skeleton sample rows ("sample-project-…") aren't real Workers: no request for them.
+  const src = !plain && /^[a-f0-9]{32}$/.test(acc) && name && !name.startsWith("sample-project") ? `/api/favicon?${new URLSearchParams({ acc, name, v: "2" })}` : undefined;
+  const [state, setState] = useState<"loading" | "ready" | "none">(src && loadedIcons.has(src) ? "ready" : "loading");
+  if (plain) return <LetterTile name={name} size={size} />;
+  return (
+    <span title={name} className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      {state !== "ready" && <GlobeIcon size={size} weight="regular" className="text-kumo-subtle" aria-hidden />}
+      {src && state !== "none" && (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          width={size}
+          height={size}
+          draggable={false}
+          onLoad={() => { loadedIcons.add(src); setState("ready"); }}
+          onError={() => setState("none")}
+          className={cn("absolute inset-0 h-full w-full select-none rounded-[3px] object-contain", state !== "ready" && "opacity-0")}
+        />
+      )}
+    </span>
+  );
+}
+/** Icons already loaded in this tab: draw them at once, without the globe flashing first. */
+const loadedIcons = new Set<string>();
+
+function LetterTile({ name, size }: { name: string; size: number }) {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
