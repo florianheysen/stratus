@@ -79,12 +79,13 @@ export function ProjectIcon({ name, size = 32, plain = false, fallback = "worker
     </span>
   );
 }
-/** Default project icon: a Worker, drawn as two orange chevrons. */
+/** Default project icon: the Workers mark, outlined in the text colour (as in Cloudflare's dashboard). */
 function WorkerMark({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
-      <path fill="#f38020" d="M8.2 3.5h3.3L6.4 12l5.1 8.5H8.2L3.1 12z" />
-      <path fill="#fbad41" d="M15.8 3.5h-3.3l5.1 8.5-5.1 8.5h3.3l5.1-8.5z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinejoin="round" aria-hidden className="shrink-0 text-kumo-subtle">
+      <path d="M8.6 4.5h2.9L7.2 12l4.3 7.5H8.6L4.3 12z" />
+      <path d="M12.4 4.5h2.9l4.4 7.5-4.4 7.5h-2.9l4.3-7.5z" />
+      <path d="M10.1 7l2.9 5-2.9 5" />
     </svg>
   );
 }
