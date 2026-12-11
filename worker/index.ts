@@ -50,6 +50,7 @@ interface Session {
   scope?: string;
   user: { id?: string; email?: string; name?: string };
   created_at: number;
+  owner?: string; // account Stratus is deployed in, checked when the session was opened
 }
 
 type C = Context<{ Bindings: Bindings }>;
@@ -67,7 +68,53 @@ async function loadSession(c: C): Promise<{ id: string; s: Session } | null> {
   const id = getCookie(c, SESSION_COOKIE);
   if (!id) return null;
   const s = await c.env.SESSIONS.get<Session>(`s:${id}`, "json");
-  return s ? { id, s } : null;
+  if (!s) return null;
+  // Sessions opened before the instance was locked, or for another account, no longer count.
+  if (!isLocal(new URL(c.req.url).hostname)) {
+    const owner = await knownOwner(c);
+    if (!s.owner || (owner && s.owner !== owner)) return null;
+  }
+  return { id, s };
+}
+
+/* ───────────── owner lock ─────────────
+ * Stratus is public on its URL, so a token alone isn't enough: it must see the Cloudflare account
+ * this Worker is deployed in. That account is found from the hostname, with no configuration:
+ * <script>.<subdomain>.workers.dev belongs to the account whose workers.dev subdomain matches,
+ * any other hostname to the account that owns its zone. Found once, then kept in KV. */
+
+const OWNER_KEY = "owner:account";
+let ownerCache: string | undefined;
+const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
+
+async function knownOwner(c: C): Promise<string | null> {
+  if (isLocal(new URL(c.req.url).hostname)) return null;
+  ownerCache ??= (await c.env.SESSIONS.get(OWNER_KEY)) ?? undefined;
+  return ownerCache ?? null;
+}
+
+async function findOwner(c: C, token: string, accounts: { id: string }[]): Promise<string | null> {
+  const known = await knownOwner(c);
+  if (known) return known;
+  const host = new URL(c.req.url).hostname;
+  const labels = host.split(".");
+  const sub = host.endsWith(".workers.dev") && labels.length >= 4 ? labels[labels.length - 3] : null;
+  let found: string | undefined;
+  if (sub) {
+    for (const a of accounts) {
+      if ((await cfGet<{ subdomain: string }>(token, `/accounts/${a.id}/workers/subdomain`)).result?.subdomain === sub) { found = a.id; break; }
+    }
+  } else {
+    // Custom domain or route: the zone serving this hostname, from the most specific name up.
+    for (let i = 0; i < labels.length - 1 && !found; i++) {
+      const zone = await cfGet<{ name: string; account: { id: string } }[]>(token, `/zones?name=${encodeURIComponent(labels.slice(i).join("."))}`);
+      found = zone.result?.[0]?.account?.id;
+    }
+  }
+  if (!found) return null;
+  await c.env.SESSIONS.put(OWNER_KEY, found);
+  ownerCache = found;
+  return found;
 }
 
 const saveSession = (c: C, id: string, s: Session) => c.env.SESSIONS.put(`s:${id}`, JSON.stringify(s), { expirationTtl: SESSION_TTL });
@@ -108,6 +155,14 @@ app.post("/auth/token", async (c) => {
   if (!accounts.ok || !accounts.result?.length) {
     return c.json({ error: "no_account", detail: "The token works but can't see any account. Create it from the Stratus link so the permissions are pre-selected." }, 403);
   }
+  // Only tokens that can see the account Stratus runs in may sign in (local development excepted).
+  let owner: string | undefined;
+  if (!isLocal(new URL(c.req.url).hostname)) {
+    owner = (await findOwner(c, token, accounts.result)) ?? undefined;
+    if (!owner || !accounts.result.some((a) => a.id === owner)) {
+      return c.json({ error: "not_owner", detail: "This token can't see the Cloudflare account this Stratus is deployed in. Create the token from that account." }, 403);
+    }
+  }
   // Display name: the user's profile if the token may read it, else the first account.
   const me = await cfGet<{ id: string; email: string; first_name?: string; last_name?: string }>(token, "/user");
   const user: Session["user"] = me.ok && me.result
@@ -116,7 +171,7 @@ app.post("/auth/token", async (c) => {
 
   const id = randomString(32);
   const expires = verify.result.expires_on ? Date.parse(verify.result.expires_on) : Date.now() + 10 * 365 * 864e5;
-  await saveSession(c, id, { access_token: token, expires_at: expires, user, created_at: Date.now() });
+  await saveSession(c, id, { access_token: token, expires_at: expires, user, created_at: Date.now(), owner });
   setCookie(c, SESSION_COOKIE, id, { httpOnly: true, secure: secure(c), sameSite: "Lax", path: "/", maxAge: SESSION_TTL });
   return c.json({ ok: true });
 });
