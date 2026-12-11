@@ -11,7 +11,7 @@ Self-hosted in your own Cloudflare account, in one click.
 
 </div>
 
-![Projects](docs/screenshots/projects.jpg)
+![Projects](docs/screenshots/projects.png)
 
 ## Features
 
@@ -20,7 +20,10 @@ Self-hosted in your own Cloudflare account, in one click.
 - **Storage**: D1 (with a SQL console), R2 and KV, bound in one click.
 - **Settings**: variables, secrets, cron triggers, firewall rules and team members.
 
-![Project overview](docs/screenshots/project.jpg)
+<p>
+  <img src="docs/screenshots/project.png" alt="Project overview" width="49%" />
+  <img src="docs/screenshots/analytics.png" alt="Analytics" width="49%" />
+</p>
 
 ## Get started
 
@@ -30,7 +33,7 @@ Self-hosted in your own Cloudflare account, in one click.
 
 No environment variable, no OAuth app. Your token stays in your own Worker.
 
-<img src="docs/screenshots/sign-in.jpg" alt="Sign in" width="640" />
+![Sign in](docs/screenshots/sign-in.png)
 
 ## Develop
 
