@@ -18,7 +18,7 @@ export default defineConfig({
 			],
 		},
 		env: {
-			// OAuth sessions (tokens never reach the browser). Provisioned automatically on deploy.
+			// Sign-in sessions (the API token never reaches the browser). Provisioned automatically on deploy.
 			SESSIONS: bindings.kv(),
 		},
 	},
