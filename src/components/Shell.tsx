@@ -192,10 +192,10 @@ function ShellInner() {
             </div>
           ))}
           {!project && !collapsed && (
-            <div className="mt-4">
+            <div className="group/pins mt-4">
               <div className="px-3 pb-1.5 text-xs font-medium text-kumo-subtle">Pinned projects</div>
               {pins.pinned.length === 0 ? (
-                <p className="px-3 py-1.5 text-xs text-kumo-inactive">Pin a project from its ⋯ menu to keep it here.</p>
+                <p className="truncate px-3 py-1 text-xs text-kumo-inactive opacity-0 transition-opacity duration-150 group-hover/pins:opacity-100">Pin from a project’s ⋯ menu</p>
               ) : (
                 <ul className="flex flex-col gap-0.5">
                   {pins.pinned.map((name) => (
