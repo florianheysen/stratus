@@ -62,9 +62,9 @@ export function DeploymentDetail() {
         value={tab}
         onValueChange={setTab}
         tabs={[
-          { value: "deployment", label: "Version" },
-          { value: "logs", label: "Runtime logs" },
-          { value: "resources", label: "Bindings" },
+          { value: "deployment", label: "Deployment" },
+          { value: "logs", label: "Logs" },
+          { value: "resources", label: "Resources" },
           { value: "source", label: "Source" },
         ]}
       />

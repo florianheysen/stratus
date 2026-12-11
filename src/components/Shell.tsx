@@ -3,7 +3,6 @@ import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router"
 import { Badge, Button, Dialog, DropdownMenu, Tooltip, cn } from "@cloudflare/kumo";
 import { Skeleton } from "skullet/react";
 import {
-  ArrowLeftIcon,
   BellIcon,
   BookOpenIcon,
   CaretRightIcon,
@@ -18,18 +17,19 @@ import {
   GlobeIcon,
   HouseIcon,
   LifebuoyIcon,
-  ListBulletsIcon,
+  ListDashesIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   PlusIcon,
   RocketLaunchIcon,
-  ShieldCheckIcon,
   SidebarSimpleIcon,
   SignOutIcon,
+  SquaresFourIcon,
   SunIcon,
   TerminalWindowIcon,
   UserIcon,
   UsersIcon,
+  WallIcon,
 } from "@phosphor-icons/react";
 import { useDeployments, useMe, useProjects, useTeams } from "../lib/data";
 import { usePinned } from "../lib/pins";
@@ -87,6 +87,14 @@ function ShellInner() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((o) => !o);
+        return;
+      }
+      // "F" opens Find, as on Vercel, unless the user is typing somewhere.
+      const el = e.target as HTMLElement;
+      const typing = el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setSearchOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -95,60 +103,28 @@ function ShellInner() {
 
   const { pathname } = useLocation();
   const t = `/${teamSlug}`;
-  const sections: NavSection[] = project
-    ? [
-        { items: [{ label: "All projects", icon: ArrowLeftIcon, to: t, exact: true }] },
-        {
-          label: project,
-          items: [
-            { label: "Overview", icon: HouseIcon, to: `${t}/${project}`, exact: true },
-            { label: "Deployments", icon: RocketLaunchIcon, to: `${t}/${project}/deployments` },
-            { label: "Analytics", icon: ChartLineIcon, to: `${t}/${project}/analytics` },
-            { label: "Logs", icon: ListBulletsIcon, to: `${t}/${project}/logs` },
-            { label: "Domains", icon: GlobeIcon, to: `${t}/${project}/domains` },
-            { label: "Storage", icon: DatabaseIcon, to: `${t}/${project}/storage` },
-            { label: "Settings", icon: GearSixIcon, to: `${t}/${project}/settings` },
-          ],
-        },
-      ]
-    : [
-        {
-          items: [
-            { label: "Overview", icon: HouseIcon, to: t, exact: true },
-            { label: "Recents", icon: ClockCounterClockwiseIcon, to: `${t}/recents` },
-          ],
-        },
-        {
-          label: "Build",
-          items: [
-            { label: "Projects", icon: CubeIcon, to: `${t}/projects` },
-            { label: "Deployments", icon: RocketLaunchIcon, to: `${t}/deployments` },
-            { label: "Storage", icon: DatabaseIcon, to: `${t}/storage` },
-          ],
-        },
-        {
-          label: "Observe",
-          items: [
-            { label: "Logs", icon: ListBulletsIcon, to: `${t}/logs` },
-            { label: "Analytics", icon: ChartLineIcon, to: `${t}/analytics`, badge: "New" },
-          ],
-        },
-        {
-          label: "Connect",
-          items: [
-            { label: "Domains", icon: GlobeIcon, to: `${t}/domains` },
-            { label: "Firewall", icon: ShieldCheckIcon, to: `${t}/firewall` },
-          ],
-        },
-        {
-          label: "Manage team",
-          items: [
-            { label: "Usage", icon: GaugeIcon, to: `${t}/usage` },
-            { label: "Members", icon: UsersIcon, to: `${t}/settings/members` },
-            { label: "Settings", icon: GearSixIcon, to: `${t}/settings` },
-          ],
-        },
-      ];
+  const ProjectOverviewIcon = useMemo(() => ({ size = 16 }: { size?: number }) => <ProjectIcon name={project ?? ""} size={size} />, [project]);
+  // One list at team and project level (Vercel's 2026 sidebar): with a project selected, items that have a
+  // project version point to it, the others stay team-wide.
+  const scoped = (page: string) => (project ? `${t}/${project}${page && `/${page}`}` : `${t}${page && `/${page}`}`);
+  const sections: NavSection[] = [
+    {
+      items: [
+        { label: "Overview", icon: project ? ProjectOverviewIcon : HouseIcon, to: scoped(""), exact: true },
+        { label: "Projects", icon: SquaresFourIcon, to: `${t}/projects` },
+        { label: "Deployments", icon: CubeIcon, to: scoped("deployments") },
+        { label: "Logs", icon: ListDashesIcon, to: scoped("logs") },
+        { label: "Analytics", icon: ChartLineIcon, to: scoped("analytics") },
+        { label: "Firewall", icon: WallIcon, to: `${t}/firewall` },
+        { label: "Domains", icon: GlobeIcon, to: scoped("domains") },
+        { label: "Storage", icon: DatabaseIcon, to: scoped("storage") },
+        { label: "Recents", icon: ClockCounterClockwiseIcon, to: `${t}/recents` },
+        { label: "Usage", icon: GaugeIcon, to: `${t}/usage` },
+        { label: "Members", icon: UsersIcon, to: `${t}/settings/members` },
+        { label: "Settings", icon: GearSixIcon, to: scoped("settings") },
+      ],
+    },
+  ];
   // Only the most specific match is highlighted (/settings/members is Members, not Settings too).
   const current = activeItem(pathname, sections.flatMap((s) => s.items));
 
@@ -168,13 +144,13 @@ function ShellInner() {
               "flex h-8 w-full items-center gap-2 rounded-lg border border-kumo-hairline bg-kumo-base text-[13px] text-kumo-subtle shadow-xs transition-colors duration-150 hover:border-kumo-line hover:text-kumo-default active:bg-kumo-tint active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50",
               collapsed ? "justify-center px-0" : "px-2.5",
             )}
-            aria-label="Quick search"
+            aria-label="Find"
           >
             <MagnifyingGlassIcon size={14} />
             {!collapsed && (
               <>
-                <span className="flex-1 text-left">Quick search…</span>
-                <kbd className="font-sans text-[11px] text-kumo-inactive">Ctrl K</kbd>
+                <span className="flex-1 text-left">Find…</span>
+                <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-kumo-hairline px-1 font-sans text-[11px] text-kumo-subtle">F</kbd>
               </>
             )}
           </button>
@@ -193,7 +169,7 @@ function ShellInner() {
               </ul>
             </div>
           ))}
-          {!project && !collapsed && (
+          {!collapsed && (
             <div className="group/pins mt-4">
               <div className="px-3 pb-1.5 text-xs font-medium text-kumo-subtle">Pinned projects</div>
               <PinnedList team={teamSlug} />
@@ -248,11 +224,10 @@ function NavLink({ item, active, collapsed }: { item: NavItem; active: boolean; 
         "group/nav relative flex h-[34px] items-center gap-2.5 rounded-lg text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 ease-out active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50",
         collapsed ? "justify-center px-0" : "px-3",
         active
-          ? "bg-kumo-recessed text-kumo-strong shadow-[inset_0_0_0_1px_var(--color-kumo-hairline)]"
+          ? "bg-kumo-recessed text-kumo-strong"
           : "text-kumo-default hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed",
       )}
     >
-      {active && !collapsed && <span aria-hidden className="absolute top-1/2 -left-3 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-kumo-brand" />}
       {Icon && <Icon size={16} className={cn("shrink-0 transition-colors duration-150", active ? "text-kumo-strong" : "text-kumo-subtle group-hover/nav:text-kumo-default")} />}
       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
       {!collapsed && item.badge && <Badge variant="beta">{item.badge}</Badge>}
@@ -313,6 +288,7 @@ function TopBar({ mode, toggleMode }: { mode: string; toggleMode: () => void }) 
     <header className="sticky top-0 z-10 hidden h-[58px] shrink-0 items-center gap-2 bg-kumo-canvas/85 px-4 backdrop-blur lg:flex lg:px-6">
       <Crumbs />
       <div className="ml-auto flex items-center gap-1">
+        <div id="page-actions" className="mr-2 empty:hidden" />
         <Button size="sm" variant="ghost" icon={TerminalWindowIcon} className="hidden md:inline-flex" onClick={() => actions.open("cli")}>CLI</Button>
         <Button size="sm" variant="ghost" icon={LifebuoyIcon} className="hidden md:inline-flex" onClick={() => actions.open("support")}>Support</Button>
         <Tooltip content="Notifications" render={<Button size="sm" variant="ghost" shape="square" icon={BellIcon} aria-label="Notifications" />} />
@@ -343,65 +319,64 @@ function TopBar({ mode, toggleMode }: { mode: string; toggleMode: () => void }) 
   );
 }
 
-/** Header breadcrumbs: Team › Project ⌄ › Environment ⌄ (mirrors "Workers & Pages › marketing › Production"). */
+/** Vercel's header: a project filter (All Projects ⇕ or the project ⇕), then the page, slash-separated.
+ *  Switching project keeps the same page when that project has one (Projects as filters). */
+const PROJECT_PAGES = ["deployments", "logs", "analytics", "domains", "storage", "settings"];
+
 function Crumbs() {
   const { team = "", project, deployment } = useParams();
-  const teamObj = useTeamName(team);
   const projects = useProjects().data ?? [];
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const page = pathname.split("/").filter(Boolean)[project ? 2 : 1];
-  const pageLabel = pathname.startsWith("/new") ? "New project" : page ? page.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : project ? undefined : "Overview";
-  const sep = <CaretRightIcon size={12} className="shrink-0 text-kumo-inactive" />;
+  const pageLabel = pathname.startsWith("/new") ? "New project" : page ? page.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Overview";
+  const keep = page && PROJECT_PAGES.includes(page) ? `/${page}` : "";
+  const sep = <span aria-hidden className="text-kumo-inactive">/</span>;
+  const go = (name?: string) => navigate(name ? `/${team}/${name}${keep}` : `/${team}${keep || "/projects"}`);
 
   return (
     <nav className="flex min-w-0 items-center gap-1.5 text-[13px]" aria-label="Breadcrumb">
-      <Skeleton id="shell:breadcrumb-account" loading={teamObj.loading} className="min-w-0">
-        <Link to={`/${team}`} className="flex items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-kumo-subtle transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-          <Avatar name={teamObj.name} size={16} /> {teamObj.name}
-        </Link>
-      </Skeleton>
-      {project && (
+      <DropdownMenu>
+        <DropdownMenu.Trigger
+          render={
+            <button className="flex items-center gap-2 rounded-md px-1.5 py-1 font-medium text-kumo-strong transition-colors duration-150 hover:bg-kumo-tint active:bg-kumo-recessed active:duration-0 data-[popup-open]:bg-kumo-tint outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+              {project ? <><ProjectIcon name={project} size={18} /> {project}</> : <><SquaresFourIcon size={16} className="text-kumo-subtle" /> All Projects</>}
+              <CaretUpDownIcon size={12} className="text-kumo-subtle" />
+            </button>
+          }
+        />
+        <DropdownMenu.Content align="start" className="min-w-60">
+          <DropdownMenu.Item icon={<SquaresFourIcon size={16} />} onClick={() => go()}>
+            <span className="flex-1">All Projects</span>
+            {!project && <CheckIcon />}
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Group>
+            <DropdownMenu.Label>Projects</DropdownMenu.Label>
+            {projects.map((p) => (
+              <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => go(p.name)}>
+                <span className="flex-1">{p.name}</span>
+                {p.name === project && <CheckIcon />}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Group>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item icon={PlusIcon} onClick={() => navigate("/new")}>New project</DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu>
+      {(page || !project) && (
         <>
           {sep}
-          <DropdownMenu>
-            <DropdownMenu.Trigger
-              render={
-                <button className="flex items-center gap-1 rounded-md px-1.5 py-1 font-medium text-kumo-strong transition-colors duration-150 hover:bg-kumo-tint active:bg-kumo-recessed active:duration-0 data-[popup-open]:bg-kumo-tint outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-                  {project} <CaretUpDownIcon size={12} className="text-kumo-subtle" />
-                </button>
-              }
-            />
-            <DropdownMenu.Content align="start" className="min-w-56">
-              <DropdownMenu.Group>
-                <DropdownMenu.Label>Projects</DropdownMenu.Label>
-                {projects.map((p) => (
-                  <DropdownMenu.Item key={p.id} icon={<ProjectIcon name={p.name} size={16} />} onClick={() => navigate(`/${team}/${p.name}`)}>
-                    <span className="flex-1">{p.name}</span>
-                    {p.name === project && <CheckIcon />}
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Group>
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item icon={PlusIcon} onClick={() => navigate("/new")}>New project</DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu>
-          {sep}
-          <span className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-kumo-default">
-            <GlobeIcon size={14} className="text-kumo-subtle" /> Production
-          </span>
-        </>
-      )}
-      {!project && pageLabel && (
-        <>
-          {sep}
-          <span className="truncate font-medium text-kumo-strong">{pageLabel}</span>
+          <span className={cn("truncate px-1", deployment ? "text-kumo-subtle" : "font-medium text-kumo-strong")}>{pageLabel}</span>
         </>
       )}
       {deployment && (
         <>
           {sep}
-          <span className="truncate font-mono text-xs text-kumo-strong">{deployment.slice(4, 13)}</span>
+          <span className="flex items-center gap-1.5 truncate px-1 font-mono text-xs text-kumo-strong">
+            <span aria-hidden className="size-2 rounded-full bg-kumo-success" />
+            {deployment.slice(0, 8)}
+          </span>
         </>
       )}
     </nav>

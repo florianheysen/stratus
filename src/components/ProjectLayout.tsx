@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Outlet, useLocation, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Outlet, useParams } from "react-router";
 import { Button, DropdownMenu, LinkButton, Tooltip, cn, useKumoToastManager } from "@cloudflare/kumo";
 import { Skeleton } from "skullet/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,44 +9,30 @@ import { ArrowUpRightIcon, CaretDownIcon, CodeIcon, CloudIcon, PushPinIcon } fro
 import { usePinned } from "../lib/pins";
 import { patchSettings, useDomains, useProject, useScriptSettings, type ScriptSettings } from "../lib/data";
 import { SAMPLE_SETTINGS } from "../lib/samples";
-import { ErrorState, NavTabs } from "./ui";
+import { ErrorState } from "./ui";
 import { NotFound } from "../routes/NotFound";
 
-/** Project chrome: segmented tabs + actions on the right (Cloudflare worker detail header). */
+/** Project chrome: the sections live in the sidebar (as on Vercel since 2026); the project actions go to the top bar. */
 export function ProjectLayout() {
   const { team, project = "", deployment } = useParams();
   const pins = usePinned(team);
   const pinned = pins.isPinned(project);
-  const { pathname } = useLocation();
   const q = useProject(project);
+  // The top bar renders a slot for page actions; it exists once the shell has mounted.
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => setTarget(document.getElementById("page-actions")), []);
   const p = q.project;
   const domains = useDomains().data ?? [];
   const [config, setConfig] = useState(false);
   // The chrome only needs the name from the URL, so it renders while the project loads; pages draw their own skeletons.
   if (!q.isLoading && !p) return <NotFound />;
 
-  const base = `/${team}/${project}`;
-  const seg = pathname.slice(base.length).split("/")[1] ?? "";
-  const tabs = [
-    { key: "", label: "Overview" },
-    { key: "deployments", label: "Deployments" },
-    { key: "analytics", label: "Analytics" },
-    { key: "logs", label: "Logs" },
-    { key: "domains", label: "Domains" },
-    { key: "storage", label: "Storage" },
-    { key: "settings", label: "Settings" },
-  ].map((t) => ({ ...t, to: t.key ? `${base}/${t.key}` : base }));
   const hosts = [...new Set([...domains.filter((d) => d.project === project).map((d) => d.name), ...(p ? [p.domain] : [])])];
 
   return (
     <>
-      {!deployment && (
-        <div className="sticky top-[58px] z-[5] hidden border-b border-kumo-hairline bg-kumo-canvas/85 backdrop-blur lg:block">
-          <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-6 py-2.5 lg:px-8">
-            <div className="min-w-0 overflow-x-auto">
-              <NavTabs items={tabs} active={seg} />
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+      {!deployment && target && createPortal(
+            <div className="flex shrink-0 items-center gap-2">
               <Tooltip
                 content={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
                 render={
@@ -81,9 +68,8 @@ export function ProjectLayout() {
                   </DropdownMenu.Group>
                 </DropdownMenu.Content>
               </DropdownMenu>
-            </div>
-          </div>
-        </div>
+            </div>,
+            target,
       )}
       <Outlet />
       {config && <ConfigDialog name={project} account={team!} open={config} onOpenChange={setConfig} />}
