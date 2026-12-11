@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/favicon.svg" width="56" height="56" alt="" />
+<img src="public/logo-tile.svg" width="88" height="88" alt="Stratus logo" style="border-radius: 20px" />
 
 # Stratus
 

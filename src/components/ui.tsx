@@ -9,10 +9,7 @@ import { compact } from "../lib/cf";
 
 export function Logo({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
-      <rect width="32" height="32" rx="8" fill="#f6821f" />
-      <path d="M8 20h16M10 15h12M13 10h6" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
-    </svg>
+    <img src="/logo.svg" width={size} height={size} alt="" aria-hidden draggable={false} className="shrink-0 select-none" />
   );
 }
 
