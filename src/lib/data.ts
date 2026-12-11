@@ -42,6 +42,8 @@ export const useMe = () =>
     retry: 1,
   });
 
+const EVENT_HANDLERS = new Set(["fetch", "scheduled", "queue", "email", "tail", "trace", "alarm", "test"]);
+
 export const useAuthConfig = () =>
   useQuery<{ mode: "token"; tokenUrl: string }>({
     queryKey: ["auth-config"],
@@ -148,7 +150,7 @@ export function useProjects() {
       status: "Ready" as DeploymentState,
       usageModel: s.usage_model,
       compatibilityDate: s.compatibility_date,
-      handlers: s.handlers ?? [],
+      handlers: (s.handlers ?? []).filter((h) => EVENT_HANDLERS.has(h)),
       hasAssets: !!s.has_assets,
       requests24h: req.data?.[s.id] ?? (req.isSuccess ? 0 : undefined),
     }))
