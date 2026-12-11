@@ -73,7 +73,7 @@ export function DeploymentDetail() {
         <div className="flex flex-col gap-6">
           <Panel title="Overview">
             <Skeleton id="deployment:overview" data={d} sample={SAMPLE_DEPLOYMENT}>
-              {(d) => <VersionOverview d={d} />}
+              {(v) => <VersionOverview d={v} live={v === d} />}
             </Skeleton>
           </Panel>
           <Panel title="Runtime">
@@ -158,10 +158,11 @@ function VersionTitle({ d }: { d: Deployment }) {
   );
 }
 
-function VersionOverview({ d }: { d: Deployment }) {
+/** `live` is false while Skullet measures the sample: no screenshot for a fake version. */
+function VersionOverview({ d, live }: { d: Deployment; live: boolean }) {
   return (
     <div className="grid gap-6 p-4 md:grid-cols-[300px_1fr]">
-      <div className="overflow-hidden rounded-lg ring-1 ring-kumo-hairline"><Preview name={d.project} /></div>
+      <div className="overflow-hidden rounded-lg ring-1 ring-kumo-hairline"><Preview name={d.project} version={live ? d.id : undefined} target={d.current ? "production" : "version"} /></div>
       <dl className="grid content-start gap-x-6 gap-y-4 text-[13px] sm:grid-cols-2">
         <Field label="Status"><span className="flex items-center gap-2"><StatusDot state={d.state} /> {d.current && <Badge variant="blue">{d.percentage === 100 ? "Live" : `Live ${d.percentage}%`}</Badge>}</span></Field>
         <Field label="Deployed">{d.environment === "Production" ? "Yes" : "Never"}</Field>

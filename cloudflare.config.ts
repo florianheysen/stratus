@@ -23,6 +23,8 @@ export default defineConfig({
 		env: {
 			// Sign-in sessions (the API token never reaches the browser). Provisioned automatically on deploy.
 			SESSIONS: bindings.kv(),
+			// Headless browser for project screenshots (Browser Run). Free plan: 10 browser-minutes a day, so captures are cached in KV.
+			BROWSER: bindings.browser(),
 		},
 	},
 });

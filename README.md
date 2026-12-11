@@ -27,7 +27,7 @@ Stratus takes that reason away.
 
 ## Features
 
-- **Projects and deployments**: every Worker, its versions, rollbacks and domains.
+- **Projects and deployments**: every Worker with a live screenshot of its site, its versions, rollbacks and domains.
 - **Analytics and logs**: requests, errors, CPU time and live logs.
 - **Storage**: D1 (with a SQL console), R2 and KV, bound in one click.
 - **Settings**: variables, secrets, cron triggers, firewall rules and team members.

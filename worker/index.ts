@@ -182,6 +182,75 @@ app.all("/cf/*", async (c) => {
 
 app.post("/graphql", (c) => proxy(c, `${API}/graphql`));
 
+/* ───────────── screenshots ───────────── */
+
+const SHOT_TTL = 60 * 60 * 24 * 30; // keep a capture 30 days
+const SHOT_FAIL_TTL = 60 * 15; // don't retry a failing site for 15 minutes
+
+/**
+ * Screenshot of a project's site, like Vercel's deployment previews.
+ *  - target=production: the project's first custom domain, else its workers.dev URL.
+ *  - target=version:    that version's preview URL.
+ * One capture per version, cached in KV, so a page view costs no browser time.
+ * The URL is resolved here from the user's own account: the client can't ask for arbitrary sites.
+ */
+app.get("/screenshot", async (c) => {
+  const sess = await loadSession(c);
+  if (!sess) return unauthorized(c);
+  const token = await accessToken(c, sess);
+  if (!token) return unauthorized(c);
+
+  const { acc = "", name = "", v = "", target = "production" } = c.req.query();
+  if (!/^[a-f0-9]{32}$/.test(acc) || !/^[A-Za-z0-9_-]{1,63}$/.test(name) || !/^[A-Za-z0-9-]{8,64}$/.test(v) || !["production", "version"].includes(target)) {
+    return c.json({ error: "bad_request" }, 400);
+  }
+  const noShot = (status: number, reason: string) => c.json({ error: reason }, status as 404, { "cache-control": "no-store" });
+
+  const key = `shot:${acc}:${name}:${target}:${v}`;
+  const cached = await c.env.SESSIONS.getWithMetadata<{ type: string }>(key, "arrayBuffer");
+  if (cached.value) {
+    return new Response(cached.value, { headers: { "content-type": cached.metadata?.type ?? "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
+  }
+  if (await c.env.SESSIONS.get(`${key}:fail`)) return noShot(404, "unavailable");
+  if (!c.env.BROWSER) return noShot(404, "no_browser");
+
+  // Where the site lives.
+  const [domains, scriptSub, accSub] = await Promise.all([
+    target === "production" ? cfGet<{ hostname: string; service: string }[]>(token, `/accounts/${acc}/workers/domains?service=${encodeURIComponent(name)}`) : null,
+    cfGet<{ enabled: boolean; previews_enabled: boolean }>(token, `/accounts/${acc}/workers/scripts/${encodeURIComponent(name)}/subdomain`),
+    cfGet<{ subdomain: string }>(token, `/accounts/${acc}/workers/subdomain`),
+  ]);
+  const sub = accSub.result?.subdomain;
+  let host: string | undefined;
+  if (target === "production") {
+    host = domains?.result?.find((d) => d.service === name)?.hostname;
+    if (!host && scriptSub.result?.enabled && sub) host = `${name}.${sub}.workers.dev`;
+  } else if (scriptSub.result?.previews_enabled && sub) {
+    host = `${v.slice(0, 8)}-${name}.${sub}.workers.dev`;
+  }
+  if (!host) return noShot(404, "no_public_url");
+
+  const res = await c.env.BROWSER.quickAction("screenshot", {
+    url: `https://${host}`,
+    viewport: { width: 1280, height: 800 },
+    // "load" + a short pause rather than network idle: sites that keep polling would burn the free plan's browser minutes.
+    gotoOptions: { waitUntil: "load", timeout: 15_000 },
+    waitForTimeout: 1_000,
+    bestAttempt: true,
+    screenshotOptions: { type: "jpeg", quality: 80 },
+  }).catch(() => null);
+
+  if (!res || !res.ok || !res.headers.get("content-type")?.startsWith("image/")) {
+    // 429 = the plan's browser limit: try again on the next visit. Anything else: the site didn't render.
+    if (res?.status !== 429) await c.env.SESSIONS.put(`${key}:fail`, "1", { expirationTtl: SHOT_FAIL_TTL });
+    return noShot(res?.status === 429 ? 503 : 404, res?.status === 429 ? "busy" : "unavailable");
+  }
+  const type = res.headers.get("content-type") ?? "image/jpeg";
+  const img = await res.arrayBuffer();
+  await c.env.SESSIONS.put(key, img, { expirationTtl: SHOT_TTL, metadata: { type } });
+  return new Response(img, { headers: { "content-type": type, "cache-control": "private, max-age=31536000, immutable" } });
+});
+
 app.notFound((c) => c.json({ success: false, errors: [{ code: 404, message: "Not found" }] }, 404));
 
 export default { fetch: app.fetch } satisfies ExportedHandler<Bindings>;

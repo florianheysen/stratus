@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Badge, Button } from "@cloudflare/kumo";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { Skeleton } from "skullet/react";
 import { compact } from "../lib/cf";
-import { useAnalytics, useDeployments, useDomains, useProject, useScriptSettings, type Binding } from "../lib/data";
+import { useAccountId, useAnalytics, useDeployments, useDomains, useProject, useScriptSettings, type Binding } from "../lib/data";
 import { SAMPLE_ANALYTICS, SAMPLE_DEPLOYMENTS, SAMPLE_DOMAINS, SAMPLE_PROJECT, SAMPLE_SETTINGS } from "../lib/samples";
 import { useActions } from "../components/actions";
 import { Avatar, ErrorState, ExternalLink, KeyValue, Metric, Page, Panel, StatusDot, WithRail } from "../components/ui";
@@ -126,7 +127,7 @@ export function ProjectOverview() {
                   >
                     <div className="grid gap-5 p-4 md:grid-cols-[300px_1fr] md:gap-6">
                       <Link to={`${base}/deployments/${prod.id}`} className="group block overflow-hidden rounded-lg ring-1 ring-kumo-hairline">
-                        <Preview name={project} />
+                        <Preview name={project} version={depsQ.data ? prod.id : undefined} />
                       </Link>
                       <dl className="grid grid-cols-2 content-start gap-x-4 gap-y-4 text-[13px] sm:gap-x-6">
                         <Field label="Deployment" wide mobileOnly>
@@ -260,10 +261,37 @@ function Field({ label, children, wide, mobileOnly }: { label: string; children:
   );
 }
 
-/** Fake screenshot of the deployed site. */
-export function Preview({ name }: { name: string }) {
+/**
+ * Screenshot of the deployed site, captured by the Worker (Browser Run) and cached per version.
+ * The placeholder below stays until the image has loaded, and remains if the site has no public URL.
+ */
+export function Preview({ name, version, target = "production" }: { name: string; version?: string; target?: "production" | "version" }) {
+  const acc = useAccountId();
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const src = acc && version ? `/api/screenshot?${new URLSearchParams({ acc, name, v: version, target })}` : undefined;
+  useEffect(() => setState("loading"), [src]);
   return (
-    <div className="aspect-[16/10] bg-gradient-to-br from-kumo-recessed to-kumo-elevated p-3 transition group-hover:brightness-[0.98]">
+    <div className="relative aspect-[16/10] overflow-hidden bg-kumo-recessed transition group-hover:brightness-[0.98]">
+      {state !== "ready" && <Placeholder name={name} loading={!!src && state === "loading"} />}
+      {src && state !== "failed" && (
+        <img
+          key={src}
+          src={src}
+          alt={`Screenshot of ${name}`}
+          decoding="async"
+          onLoad={() => setState("ready")}
+          onError={() => setState("failed")}
+          className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-300 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Stand-in for the screenshot: a sketch of a site. */
+function Placeholder({ name, loading }: { name: string; loading: boolean }) {
+  return (
+    <div className={`absolute inset-0 bg-gradient-to-br from-kumo-recessed to-kumo-elevated p-3 ${loading ? "animate-pulse" : ""}`}>
       <div className="flex h-full flex-col gap-2 rounded-md bg-kumo-base p-3 shadow-sm ring-1 ring-kumo-hairline">
         <div className="flex items-center justify-between">
           <span className="h-2 w-10 rounded bg-kumo-fill" />
