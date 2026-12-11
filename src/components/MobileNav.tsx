@@ -42,6 +42,11 @@ function isActive(pathname: string, item: MobileNavItem) {
   return item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(item.to + "/");
 }
 
+/** The one item to highlight: the most specific match, so /settings/members lights Members, not Settings too. */
+export function activeItem<T extends MobileNavItem>(pathname: string, items: T[]): T | undefined {
+  return items.filter((i) => isActive(pathname, i)).sort((a, b) => b.to.length - a.to.length)[0];
+}
+
 /**
  * Mobile chrome (< lg): a 56px bar with team / project switchers, search and menu,
  * plus a swipeable row of section tabs underneath.
@@ -315,15 +320,15 @@ function MobileMenu({
           <CaretRightIcon size={14} className="text-kumo-inactive" />
         </Link>
 
-        {sections.map((s, i) => (
+        {(() => { const current = activeItem(pathname, sections.flatMap((s) => s.items)); return sections.map((s, i) => (
           <MenuGroup key={i} title={s.label}>
             {s.items.map((item) => (
-              <MenuRow key={item.to + item.label} to={item.to} icon={item.icon} active={isActive(pathname, item)} badge={item.badge}>
+              <MenuRow key={item.to + item.label} to={item.to} icon={item.icon} active={item === current} badge={item.badge}>
                 {item.label}
               </MenuRow>
             ))}
           </MenuGroup>
-        ))}
+        )); })()}
 
         {!project && pinned.length > 0 && (
           <MenuGroup title="Pinned projects">

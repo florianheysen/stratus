@@ -36,7 +36,7 @@ import { usePinned } from "../lib/pins";
 import { ActionsProvider, useActions } from "./actions";
 import { ConfirmProvider } from "./dialogs";
 import { Avatar, Logo, ProjectIcon } from "./ui";
-import { MobileHeader, useTeamName } from "./MobileNav";
+import { MobileHeader, activeItem, useTeamName } from "./MobileNav";
 import { PinnedList } from "./PinnedList";
 
 type Icon = ComponentType<{ size?: number; className?: string }>;
@@ -93,6 +93,7 @@ function ShellInner() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const { pathname } = useLocation();
   const t = `/${teamSlug}`;
   const sections: NavSection[] = project
     ? [
@@ -148,6 +149,8 @@ function ShellInner() {
           ],
         },
       ];
+  // Only the most specific match is highlighted (/settings/members is Members, not Settings too).
+  const current = activeItem(pathname, sections.flatMap((s) => s.items));
 
   return (
     <div className="flex min-h-screen bg-kumo-canvas">
@@ -184,7 +187,7 @@ function ShellInner() {
               <ul className="flex flex-col gap-0.5">
                 {s.items.map((item) => (
                   <li key={item.to + item.label}>
-                    <NavLink item={item} collapsed={collapsed} />
+                    <NavLink item={item} active={item === current} collapsed={collapsed} />
                   </li>
                 ))}
               </ul>
@@ -235,9 +238,7 @@ function ShellInner() {
   );
 }
 
-function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
-  const { pathname } = useLocation();
-  const active = item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(item.to + "/");
+function NavLink({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
   const Icon = item.icon;
   const link = (
     <Link
