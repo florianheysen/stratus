@@ -184,4 +184,4 @@ app.post("/graphql", (c) => proxy(c, `${API}/graphql`));
 
 app.notFound((c) => c.json({ success: false, errors: [{ code: 404, message: "Not found" }] }, 404));
 
-export default app;
+export default { fetch: app.fetch } satisfies ExportedHandler<Bindings>;
