@@ -13,6 +13,8 @@ import {
   CubeIcon,
   DatabaseIcon,
   DotsThreeIcon,
+  PushPinIcon,
+  PushPinSlashIcon,
   GlobeIcon,
   InfoIcon,
   PlusIcon,
@@ -20,6 +22,7 @@ import {
   UsersIcon,
 } from "@phosphor-icons/react";
 import { cf } from "../lib/cf";
+import { usePinned } from "../lib/pins";
 import { useAnalytics, useDomains, useProjects, useSubdomain, useTeam, type Project } from "../lib/data";
 import { CopyField } from "../components/dialogs";
 import { SAMPLE_PROJECTS } from "../lib/samples";
@@ -165,6 +168,7 @@ function ProjectRow({ p, team, extraDomains }: { p: Project; team: string; extra
   const toast = useKumoToastManager();
   const qc = useQueryClient();
   const primary = extraDomains[0] ?? p.domain;
+  const pins = usePinned(team);
   const remove = () =>
     confirm({
       title: `Delete ${p.name}?`,
@@ -202,6 +206,9 @@ function ProjectRow({ p, team, extraDomains }: { p: Project; team: string; extra
               <DropdownMenu.Content>
                 <DropdownMenu.LinkItem href={`/${team}/${p.name}`}>Open project</DropdownMenu.LinkItem>
                 <DropdownMenu.LinkItem href={`/${team}/${p.name}/settings`}>Settings</DropdownMenu.LinkItem>
+                <DropdownMenu.Item icon={pins.isPinned(p.name) ? PushPinSlashIcon : PushPinIcon} onClick={() => pins.toggle(p.name)}>
+                  {pins.isPinned(p.name) ? "Unpin from sidebar" : "Pin to sidebar"}
+                </DropdownMenu.Item>
                 <DropdownMenu.Item icon={CopyIcon} onClick={() => { navigator.clipboard?.writeText(`https://${primary}`); toast.add({ title: "URL copied", description: `https://${primary}`, variant: "info" }); }}>Copy URL</DropdownMenu.Item>
                 <DropdownMenu.Separator />
                 <DropdownMenu.Item variant="danger" onClick={remove}>Delete</DropdownMenu.Item>

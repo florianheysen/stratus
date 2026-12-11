@@ -20,6 +20,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { useMe, useProjects, useTeams } from "../lib/data";
+import { usePinned } from "../lib/pins";
 import { SAMPLE_PROJECTS, SAMPLE_TEAM } from "../lib/samples";
 import { useActions } from "./actions";
 import { Avatar, Logo, ProjectIcon } from "./ui";
@@ -270,6 +271,7 @@ function MobileMenu({
   const user = { name: me?.user.name || me?.user.email?.split("@")[0] || "You", email: me?.user.email ?? "" };
   const { team: teamSlug = "", project } = useParams();
   const projectsQ = useProjects();
+  const { pinned } = usePinned(teamSlug);
   const projectCount = projectsQ.data?.length ?? (projectsQ.isLoading ? SAMPLE_PROJECTS.length : 0);
   const team = useTeamName(teamSlug);
   const actions = useActions();
@@ -323,18 +325,14 @@ function MobileMenu({
           </MenuGroup>
         ))}
 
-        {!project && !projectsQ.error && (
-          <Skeleton id="mobile:pinned" data={projectsQ.data} sample={SAMPLE_PROJECTS}>
-            {(projects) => (
-              <MenuGroup title="Pinned projects">
-                {projects.slice(0, 3).map((p) => (
-                  <MenuRow key={p.id} to={`/${teamSlug}/${p.name}`} leading={<ProjectIcon name={p.name} size={20} />}>
-                    {p.name}
-                  </MenuRow>
-                ))}
-              </MenuGroup>
-            )}
-          </Skeleton>
+        {!project && pinned.length > 0 && (
+          <MenuGroup title="Pinned projects">
+            {pinned.map((name) => (
+              <MenuRow key={name} to={`/${teamSlug}/${name}`} leading={<ProjectIcon name={name} size={20} />}>
+                {name}
+              </MenuRow>
+            ))}
+          </MenuGroup>
         )}
 
         <MenuGroup title="Preferences">

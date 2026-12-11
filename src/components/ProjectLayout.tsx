@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Outlet, useLocation, useParams } from "react-router";
-import { Button, DropdownMenu, LinkButton, cn, useKumoToastManager } from "@cloudflare/kumo";
+import { Button, DropdownMenu, LinkButton, Tooltip, cn, useKumoToastManager } from "@cloudflare/kumo";
 import { Skeleton } from "skullet/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FormDialog } from "./dialogs";
-import { ArrowUpRightIcon, CaretDownIcon, CodeIcon, CloudIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, CaretDownIcon, CodeIcon, CloudIcon, PushPinIcon } from "@phosphor-icons/react";
+import { usePinned } from "../lib/pins";
 import { patchSettings, useDomains, useProject, useScriptSettings, type ScriptSettings } from "../lib/data";
 import { SAMPLE_SETTINGS } from "../lib/samples";
 import { ErrorState, NavTabs } from "./ui";
@@ -13,6 +14,8 @@ import { NotFound } from "../routes/NotFound";
 /** Project chrome: segmented tabs + actions on the right (Cloudflare worker detail header). */
 export function ProjectLayout() {
   const { team, project = "", deployment } = useParams();
+  const pins = usePinned(team);
+  const pinned = pins.isPinned(project);
   const { pathname } = useLocation();
   const q = useProject(project);
   const p = q.project;
@@ -43,6 +46,20 @@ export function ProjectLayout() {
               <NavTabs items={tabs} active={seg} />
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Tooltip
+                content={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+                render={
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    shape="square"
+                    aria-label={pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+                    aria-pressed={pinned}
+                    onClick={() => pins.toggle(project)}
+                    icon={<PushPinIcon weight={pinned ? "fill" : "regular"} className={pinned ? "text-kumo-brand" : undefined} />}
+                  />
+                }
+              />
               <LinkButton size="sm" href={`https://dash.cloudflare.com/${team}/workers/services/view/${project}/production`} external icon={CloudIcon} className="hidden xl:inline-flex">
                 Cloudflare
               </LinkButton>

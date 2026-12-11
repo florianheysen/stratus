@@ -21,6 +21,7 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
+  PushPinSlashIcon,
   PlusIcon,
   RocketLaunchIcon,
   ShieldCheckIcon,
@@ -32,7 +33,7 @@ import {
   UsersIcon,
 } from "@phosphor-icons/react";
 import { useDeployments, useMe, useProjects, useTeams } from "../lib/data";
-import { SAMPLE_PROJECTS } from "../lib/samples";
+import { usePinned } from "../lib/pins";
 import { ActionsProvider, useActions } from "./actions";
 import { ConfirmProvider } from "./dialogs";
 import { Avatar, Logo, ProjectIcon } from "./ui";
@@ -73,6 +74,9 @@ export function Shell() {
 function ShellInner() {
   const { team: teamSlug = "", project } = useParams();
   const projectsQ = useProjects();
+  const pins = usePinned(teamSlug);
+  const { prune } = pins;
+  useEffect(() => { if (projectsQ.data) prune(projectsQ.data.map((p) => p.name)); }, [projectsQ.data, prune]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mode, toggleMode] = useMode();
@@ -187,23 +191,36 @@ function ShellInner() {
               </ul>
             </div>
           ))}
-          {!project && !collapsed && !projectsQ.error && (
+          {!project && !collapsed && (
             <div className="mt-4">
               <div className="px-3 pb-1.5 text-xs font-medium text-kumo-subtle">Pinned projects</div>
-              <Skeleton id="shell:pinned" data={projectsQ.data} sample={SAMPLE_PROJECTS}>
-                {(projects) => (
-                  <ul className="flex flex-col gap-0.5">
-                    {projects.slice(0, 3).map((p) => (
-                      <li key={p.id}>
-                        <Link to={`${t}/${p.name}`} className="flex h-[34px] items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-kumo-default transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
-                          <ProjectIcon name={p.name} size={16} />
-                          <span className="truncate">{p.name}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Skeleton>
+              {pins.pinned.length === 0 ? (
+                <p className="px-3 py-1.5 text-xs text-kumo-inactive">Pin a project from its ⋯ menu to keep it here.</p>
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {pins.pinned.map((name) => (
+                    <li key={name} className="group relative">
+                      <Link to={`${t}/${name}`} className="flex h-[34px] items-center gap-2.5 rounded-lg pr-9 pl-3 text-[13px] font-medium text-kumo-default transition-colors duration-150 hover:bg-kumo-tint hover:text-kumo-strong active:bg-kumo-recessed active:duration-0 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50">
+                        <ProjectIcon name={name} size={16} />
+                        <span className="truncate">{name}</span>
+                      </Link>
+                      <Tooltip
+                        content="Unpin"
+                        side="right"
+                        render={
+                          <button
+                            aria-label={`Unpin ${name}`}
+                            onClick={() => pins.toggle(name)}
+                            className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-kumo-subtle opacity-0 transition-opacity duration-150 hover:bg-kumo-recessed hover:text-kumo-strong group-hover:opacity-100 focus-visible:opacity-100 outline-none focus-visible:ring-2 focus-visible:ring-kumo-focus/50"
+                          >
+                            <PushPinSlashIcon size={14} />
+                          </button>
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </nav>
