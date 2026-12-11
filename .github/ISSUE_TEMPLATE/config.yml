@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/florianheysen/stratus/security/advisories/new
+    about: Please report security issues privately.
+  - name: Cloudflare platform issue
+    url: https://community.cloudflare.com/
+    about: Problems with Cloudflare itself (Workers, API, billing) belong to Cloudflare.

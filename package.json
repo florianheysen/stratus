@@ -2,6 +2,28 @@
   "name": "stratus",
   "private": true,
   "version": "0.1.0",
+  "description": "A Vercel-style deployment dashboard for Cloudflare Workers that runs in your own Cloudflare account.",
+  "license": "MIT",
+  "author": "Florian Heysen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/florianheysen/stratus.git"
+  },
+  "bugs": {
+    "url": "https://github.com/florianheysen/stratus/issues"
+  },
+  "homepage": "https://github.com/florianheysen/stratus#readme",
+  "keywords": [
+    "cloudflare",
+    "cloudflare-workers",
+    "dashboard",
+    "kumo",
+    "self-hosted",
+    "deployments"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

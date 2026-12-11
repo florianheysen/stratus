@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a new screen, action or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or problem, rather than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like Stratus to do?
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Cloudflare API
+      description: If you know it, the Cloudflare API endpoint or product this relies on, and the permission it needs.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: How you do it today, for example in the Cloudflare dashboard.
