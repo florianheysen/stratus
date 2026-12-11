@@ -28,6 +28,12 @@ const PERMISSIONS = [
   { key: "dns", type: "read" },
   { key: "analytics", type: "read" },
   { key: "firewall_services", type: "edit" },
+  // Not in Cloudflare's documented short-key table (verified by opening the link):
+  { key: "zone_waf", type: "edit" }, // Firewall page (rulesets API)
+  { key: "workers_observability", type: "read" }, // Logs page
+  { key: "workers_tail", type: "read" },
+  { key: "user_details", type: "read" }, // name/email in the menu
+  { key: "memberships", type: "read" },
 ];
 export const TOKEN_URL =
   "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=" +
