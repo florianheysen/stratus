@@ -47,6 +47,8 @@ export function usePinned(team: string | undefined) {
     },
     [team],
   );
+  /** Replaces the order (drag and drop). */
+  const setOrder = useCallback((list: string[]) => { if (team) write(team, list); }, [team]);
   /** Drops names whose project no longer exists. */
   const prune = useCallback(
     (existing: string[]) => {
@@ -57,5 +59,5 @@ export function usePinned(team: string | undefined) {
     },
     [team],
   );
-  return { pinned, isPinned, toggle, prune };
+  return { pinned, isPinned, toggle, prune, setOrder };
 }
