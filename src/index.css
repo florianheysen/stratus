@@ -13,9 +13,18 @@ body,
   height: 100%;
 }
 
-/* Skullet picks its skeleton colours from color-scheme. */
-:root[data-mode="dark"] { color-scheme: dark; }
-:root[data-mode="light"] { color-scheme: light; }
+/* Skeleton colours follow the app's own theme (data-mode), not the OS one. */
+:root,
+:root[data-mode="light"] {
+  color-scheme: light;
+  --skullet-base: rgb(0 0 0 / 0.06);
+  --skullet-highlight: rgb(255 255 255 / 0.55);
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --skullet-base: rgb(255 255 255 / 0.055);
+  --skullet-highlight: rgb(255 255 255 / 0.05);
+}
 
 body {
   font-feature-settings: "cv11", "ss01";

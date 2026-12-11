@@ -18,7 +18,7 @@ const AppLink = forwardRef<HTMLAnchorElement, LinkComponentProps>(({ href, ...re
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-    <SkulletProvider mode="system" reveal="smart" theme={{ radius: "6px", animation: "shimmer" }}>
+    <SkulletProvider reveal="smart" theme={{ radius: "6px", animation: "shimmer" }}>
     <LinkProvider component={AppLink}>
       <TooltipProvider>
         <Toasty>
