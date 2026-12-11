@@ -8,6 +8,9 @@ export default defineConfig({
 			"nodejs_compat",
 		],
 		entrypoint: "worker/index.ts",
+		// Public URL on <name>.<subdomain>.workers.dev, so the instance is reachable right after the 1-click deploy.
+		workersDev: true,
+		previewUrls: true,
 		observability: {
 			enabled: true,
 		},
