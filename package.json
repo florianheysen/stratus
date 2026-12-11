@@ -2,7 +2,7 @@
   "name": "stratus",
   "private": true,
   "version": "0.1.0",
-  "description": "A Vercel-style deployment dashboard for Cloudflare Workers that runs in your own Cloudflare account.",
+  "description": "Leave Vercel, keep the experience: a familiar dashboard for Cloudflare Workers, self-hosted in one click.",
   "license": "MIT",
   "author": "Florian Heysen",
   "repository": {

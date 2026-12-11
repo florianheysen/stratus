@@ -4,14 +4,26 @@
 
 # Stratus
 
-A Vercel-style dashboard for your Cloudflare Workers.<br />
-Self-hosted in your own Cloudflare account, in one click.
+**Leave Vercel. Keep the experience.**
+
+The dashboard you love, on top of Cloudflare Workers.<br />
+One click to deploy, 30 seconds to connect.
 
 [![Deploy to Cloudflare Workers](https://raw.githubusercontent.com/florianheysen/deploy-buttons/refs/heads/main/svgs/deploy-cloudflare-worker.svg)](https://deploy.workers.cloudflare.com/?url=https://github.com/florianheysen/stratus)
 
 </div>
 
 ![Projects](docs/screenshots/projects.png)
+
+## Why Stratus
+
+Cloudflare is fast, affordable and generous, but its dashboard is built for infrastructure teams. Plenty of developers stay on Vercel for one reason: it's easy to use.
+
+Stratus takes that reason away.
+
+- **Familiar from the first click**: projects, deployments, domains, logs and analytics, laid out the way you already know.
+- **Ready in 30 seconds**: deploy in one click, paste one token. No environment variable, no OAuth app, nothing to configure.
+- **Yours**: it runs in your own Cloudflare account, on the free plan. Your token never leaves your Worker.
 
 ## Features
 
@@ -25,13 +37,13 @@ Self-hosted in your own Cloudflare account, in one click.
   <img src="docs/screenshots/analytics.png" alt="Analytics" width="49%" />
 </p>
 
-## Get started
+## Get started in 30 seconds
 
 1. Click **Deploy to Cloudflare Workers** above.
 2. Open your Stratus URL and click **Create token on Cloudflare**: the permissions are already selected.
 3. Paste the token and click **Connect**.
 
-No environment variable, no OAuth app. Your token stays in your own Worker.
+That's it. Every Worker in your account shows up, ready to manage.
 
 ![Sign in](docs/screenshots/sign-in.png)
 
